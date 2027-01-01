@@ -95,6 +95,10 @@ missing is written as a draft (`--schema`) and becomes a migration by hand.
    PspAddMigrationStep('bottega', 11, '011 token', TPspTokenTableStep.Create());
    ```
 
+   A compiled step can also stop with a message of its own. That is useful before a file that adds constraints to
+   tables with rows: in the bottega step 018 (`examples/bottega/src/main/pascal/constraintcheck.pas`) looks at the
+   rows that are there and, if any is wrong, raises an exception that names them; file `019_vincoli.sql` comes after.
+
 6. **See where the database stands.** `--migrate-status` writes one line per file with its state
    («applicata» with the time, «da applicare», «applicata, ma il file è cambiato», «applicata, il file non
    c'è più», «fuori ordine») and exits without touching anything: exit status 0 if everything is applied, 1
@@ -122,6 +126,8 @@ missing is written as a draft (`--schema`) and becomes a migration by hand.
 
    ```pascal
    Into.Unique('Slug');
+   Into.NotNull('Slug');
+   Into.NotNull('Nome');
    Into.NotNull('Versione');
    ```
 
@@ -133,9 +139,27 @@ missing is written as a draft (`--schema`) and becomes a migration by hand.
    </entity>
    ```
 
-   On an empty database `--schema=bottega` then writes `slug text unique`, `versione integer not null` and
-   `nome text not null unique`. Declare only what the migrations really create, on every server: the bottega has
-   no lengths and no foreign keys ([../objects/bottega.md](../objects/bottega.md), "Lengths and constraints").
+   On an empty database `--schema=bottega` then writes `slug text not null unique`, `versione integer not null` and
+   `nome text not null unique`. A foreign key is asked for on the link, here with `Into.ForeignKey('CategoriaLegata')` in
+   `TProdotto.Mapping`. Declare only what the migrations really create, on every server: the bottega has no lengths
+   ([../objects/bottega.md](../objects/bottega.md), "Lengths and constraints").
+
+   Adding a constraint to an existing table is one line on PostgreSQL and MySQL (`alter table … add constraint …`).
+   SQLite cannot do it: the table is rebuilt. From `examples/bottega/migrazioni/019_vincoli.sql`:
+
+   ```sql
+   create table foto_nuova (
+     id integer primary key,
+     prodotto_id integer,
+     ordine integer,
+     originale text,
+     constraint fk_foto_prodotto_id foreign key (prodotto_id) references prodotti (id)
+   );
+   insert into foto_nuova (id, prodotto_id, ordine, originale) select id, prodotto_id, ordine, originale from foto;
+   drop table foto;
+   alter table foto_nuova rename to foto;
+   create index foto_prodotto on foto (prodotto_id, ordine);
+   ```
 
 8. **A site on several servers: one folder per server.** The SQL files are not the same everywhere
    (self-numbering keys are written one way on SQLite, another on PostgreSQL, another on MySQL). The
@@ -181,7 +205,7 @@ The first writes lines such as `bottega: 001_catalogo.sql: applicata (20…`; th
 miss nothing, writes `-- bottega: alle classi non manca nulla`. The tests of the bottega check the same two
 things (`MigrationStatus` and `SchemaDraft` in `examples/bottega/src/test/pascal/bottega.livetests.pas`):
 
-    ./build.sh livetest -m bottega          # expected last line: ALL OK (289 checks)
+    ./build.sh livetest -m bottega          # expected last line: ALL OK (293 checks)
 
 ## Typical errors
 
@@ -191,6 +215,9 @@ things (`MigrationStatus` and `SchemaDraft` in `examples/bottega/src/test/pascal
   già applicata alla base …: le migrazioni nuove vanno in coda».
 - Two files with the same number, a number used both by a file and by a compiled step, or a `.sql` without
   a number («il nome di una migrazione comincia col suo numero (001_descrizione.sql)») stop the start.
+- On SQLite the foreign keys are on, and inside a migration they cannot be turned off (the `PRAGMA` has no effect in
+  a transaction): rebuilding a table that others name fails with «FOREIGN KEY constraint failed». Rebuild the
+  parents first, while nobody names them yet; if they are already named, the children must be rebuilt too.
 - On MySQL and MariaDB `CREATE` and `ALTER` commit by themselves, outside the transaction of the file:
   there one schema change per file is better.
 - There are only folders for other servers: «<migrations>: la base «…» usa il driver postgres, ma ci sono

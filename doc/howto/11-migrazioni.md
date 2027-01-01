@@ -94,6 +94,10 @@ tabelle è l'`hbm2ddl.auto=validate` di Hibernate; l'`update` non c'è: ciò che
    PspAddMigrationStep('bottega', 11, '011 token', TPspTokenTableStep.Create());
    ```
 
+   Un passo compilato sa anche fermarsi con un messaggio suo. È utile prima di un file che aggiunge vincoli a
+   tabelle piene: nella bottega il passo 018 (`examples/bottega/src/main/pascal/constraintcheck.pas`) guarda le righe
+   che ci sono e, se qualcuna non va, solleva un'eccezione che le nomina; il file `019_vincoli.sql` viene dopo.
+
 6. **Guardare a che punto è la base.** `--migrate-status` scrive una riga per file col suo stato
    («applicata» con l'ora, «da applicare», «applicata, ma il file è cambiato», «applicata, il file non c'è
    più», «fuori ordine») e esce senza toccare nulla: esito 0 se è tutto applicato, 1 se manca qualcosa. Non è
@@ -121,6 +125,8 @@ tabelle è l'`hbm2ddl.auto=validate` di Hibernate; l'`update` non c'è: ciò che
 
    ```pascal
    Into.Unique('Slug');
+   Into.NotNull('Slug');
+   Into.NotNull('Nome');
    Into.NotNull('Versione');
    ```
 
@@ -132,9 +138,27 @@ tabelle è l'`hbm2ddl.auto=validate` di Hibernate; l'`update` non c'è: ciò che
    </entity>
    ```
 
-   Su una base vuota `--schema=bottega` scrive allora `slug text unique`, `versione integer not null` e
-   `nome text not null unique`. Si dichiara solo ciò che le migrazioni creano davvero, su ogni server: la bottega
-   non ha lunghezze né chiavi esterne ([../oggetti/bottega.md](../oggetti/bottega.md), «Lunghezze e vincoli»).
+   Su una base vuota `--schema=bottega` scrive allora `slug text not null unique`, `versione integer not null` e
+   `nome text not null unique`. Una chiave esterna si chiede sul legame, qui con `Into.ForeignKey('CategoriaLegata')` in
+   `TProdotto.Mapping`. Si dichiara solo ciò che le migrazioni creano davvero, su ogni server: la bottega non ha
+   lunghezze ([../oggetti/bottega.md](../oggetti/bottega.md), «Lunghezze e vincoli»).
+
+   Aggiungere un vincolo a una tabella che c'è è una riga su PostgreSQL e MySQL (`alter table … add constraint …`).
+   SQLite non lo sa fare: la tabella si rifà. Da `examples/bottega/migrazioni/019_vincoli.sql`:
+
+   ```sql
+   create table foto_nuova (
+     id integer primary key,
+     prodotto_id integer,
+     ordine integer,
+     originale text,
+     constraint fk_foto_prodotto_id foreign key (prodotto_id) references prodotti (id)
+   );
+   insert into foto_nuova (id, prodotto_id, ordine, originale) select id, prodotto_id, ordine, originale from foto;
+   drop table foto;
+   alter table foto_nuova rename to foto;
+   create index foto_prodotto on foto (prodotto_id, ordine);
+   ```
 
 8. **Un sito su più server: una cartella per server.** I file SQL non sono gli stessi dappertutto (le chiavi
    che si numerano da sole si scrivono in un modo su SQLite, in un altro su PostgreSQL, in un altro su
@@ -179,7 +203,7 @@ Il primo scrive righe come `bottega: 001_catalogo.sql: applicata (20…`; il sec
 manca nulla, scrive `-- bottega: alle classi non manca nulla`. Le stesse due cose le controllano le prove
 della bottega (`MigrationStatus` e `SchemaDraft` in `examples/bottega/src/test/pascal/bottega.livetests.pas`):
 
-    ./build.sh livetest -m bottega          # ultima riga attesa: ALL OK (289 checks)
+    ./build.sh livetest -m bottega          # ultima riga attesa: ALL OK (293 checks)
 
 ## Errori tipici
 
@@ -189,6 +213,9 @@ della bottega (`MigrationStatus` e `SchemaDraft` in `examples/bottega/src/test/p
   già applicata alla base …: le migrazioni nuove vanno in coda».
 - Due file con lo stesso numero, un numero usato sia da un file sia da un passo compilato, o un `.sql` senza
   numero («il nome di una migrazione comincia col suo numero (001_descrizione.sql)») fermano l'avvio.
+- Su SQLite le chiavi esterne sono accese, e dentro una migrazione non si possono spegnere (il `PRAGMA` in una
+  transazione non vale): rifare una tabella che altre nominano fallisce con «FOREIGN KEY constraint failed». Si
+  rifanno prima i padri, quando nessuno li nomina ancora; se sono già nominati, anche i figli vanno rifatti.
 - Su MySQL e MariaDB `CREATE` e `ALTER` si confermano da sé, fuori dalla transazione del file: lì conviene
   un cambio di schema per file.
 - Ci sono solo cartelle per altri server: «<migrations>: la base «…» usa il driver postgres, ma ci sono

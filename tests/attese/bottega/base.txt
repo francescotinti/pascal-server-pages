@@ -353,6 +353,8 @@ psp_migrations [('version', 14), ('name', '014_app_logs.sql'), ('checksum', 'COL
 psp_migrations [('version', 15), ('name', '015 lavori'), ('checksum', 'code'), ('applied_at', '…')]
 psp_migrations [('version', 16), ('name', '016_versione_categorie.sql'), ('checksum', 'COLLEGAMENTO'), ('applied_at', '…')]
 psp_migrations [('version', 17), ('name', '017_etichette.sql'), ('checksum', 'COLLEGAMENTO'), ('applied_at', '…')]
+psp_migrations [('version', 18), ('name', '018 righe da vincolare'), ('checksum', 'code'), ('applied_at', '…')]
+psp_migrations [('version', 19), ('name', '019_vincoli.sql'), ('checksum', 'COLLEGAMENTO'), ('applied_at', '…')]
 psp_totp [('user_id', '1'), ('secret', '…'), ('active', 1), ('last_step', '…'), ('created_at', '…')]
 psp_totp_codes [('code_hash', '…'), ('user_id', '1')]
 psp_totp_codes [('code_hash', '…'), ('user_id', '1')]

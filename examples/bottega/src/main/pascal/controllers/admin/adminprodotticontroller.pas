@@ -102,6 +102,9 @@ begin
       Vecchio := NomeOriginaleVecchio(ProdottoId, ESTENSIONI_FOTO[Indice]);
       if not UploadExists(Vecchio) or Fotografie.UsaOriginale(Vecchio) then
         Continue;
+      { un file rimasto da un prodotto che non c'è: una riga che lo nomina la base non la accetta }
+      if Prodotti.PerAmministrazione(ProdottoId) = nil then
+        Continue;
       if InstantNow().ToUnixMillis() - Inizio > TEMPO_MS then
       begin
         { troppe per una richiesta sola: la prossima apertura dell'elenco continua }

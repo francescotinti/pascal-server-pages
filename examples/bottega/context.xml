@@ -46,15 +46,15 @@
        colonne solo la chiave e le proprietà elencate. Impronta, Attivo, Creato, UltimoAccesso e
        Versione stanno nella sezione public di TUtente: conservate, mai mostrate alle viste né al
        JSON. Permesso non è elencata: la decide la guardia a ogni richiesta, non sta nella tabella.
-       unique="true" ripete un vincolo che la tabella ha su tutti e tre i server: serve alla bozza dello
-       schema (l'opzione schema=bottega), non è un controllo in più. Le lunghezze non ci sono: varchar(40) e
+       not-null e unique ripetono i vincoli che la tabella ha su tutti e tre i server: servono alla bozza
+       dello schema (l'opzione schema=bottega), non sono un controllo in più. Le lunghezze non ci sono: varchar(40) e
        varchar(190) sono solo di MySQL (un testo con un indice), altrove le colonne sono text. -->
   <entity class="TUtente" table="utenti" db="bottega" auto="false">
     <id name="Id" column="id"/>
-    <property name="Nome" column="nome" unique="true"/>
-    <property name="Impronta" column="impronta"/>
-    <property name="Ruolo" column="ruolo"/>
-    <property name="Attivo" column="attivo"/>
+    <property name="Nome" column="nome" not-null="true" unique="true"/>
+    <property name="Impronta" column="impronta" not-null="true"/>
+    <property name="Ruolo" column="ruolo" not-null="true"/>
+    <property name="Attivo" column="attivo" not-null="true"/>
     <property name="Creato" column="creato"/>
     <property name="UltimoAccesso" column="ultimo_accesso"/>
     <property name="Email" column="email" empty-null="true" unique="true"/>
@@ -72,11 +72,13 @@
   </entity>
   <entity class="TSchedaTecnica" table="prodotti" db="bottega" auto="false">
     <id name="Id" column="id"/>
-    <children property="Voci" by="ProdottoId" order="Ordine" cascade="save" orphans="delete"/>
+    <children property="Voci" by="ProdottoId" order="Ordine" cascade="save" orphans="delete" foreign-key="true"/>
     <!-- Le etichette: molti a molti. Un prodotto ne ha quante ne vuole, un'etichetta sta su più
          prodotti; chi va con chi è nelle righe di prodotti_etichette, che non ha una classe. La
-         sessione aggiunge e toglie quelle righe quando la lista cambia; le etichette no. -->
-    <many-to-many property="Etichette" through="prodotti_etichette" own="prodotto_id" other="etichetta_id" order="Nome"/>
+         sessione aggiunge e toglie quelle righe quando la lista cambia; le etichette no.
+         foreign-key: le due colonne della tabella di mezzo sono chiavi esterne; sul legame qui sopra lo
+         è la colonna prodotto_id delle caratteristiche. -->
+    <many-to-many property="Etichette" through="prodotti_etichette" own="prodotto_id" other="etichetta_id" order="Nome" foreign-key="true"/>
     <!-- Una query con un nome, nel linguaggio dell'ORM (in Hibernate: HQL): classi e proprietà, non
          tabelle. Dice i prodotti che portano un'etichetta, attraversando il legame dal lato del
          prodotto; il motore la legge e la controlla all'avvio, e TSchedaTecnicaDao la usa con
@@ -98,7 +100,10 @@
   <!-- Gli ordini e le loro righe: TOrdine dice la sua tabella e il legame con le righe nel metodo
        Mapping; la riga ha i nomi delle colonne. TOrdineDao li legge col linguaggio di query. -->
   <entity class="TOrdine" db="bottega"/>
-  <entity class="TRigaOrdine" table="ordini_righe" db="bottega"/>
+  <entity class="TRigaOrdine" table="ordini_righe" db="bottega">
+    <property name="OrdineId" not-null="true"/>
+    <reference property="Prodotto" by="ProdottoId" foreign-key="true"/>
+  </entity>
   <!-- Le tariffe di spedizione: il sito le legge e basta. -->
   <entity class="TTariffa" table="tariffe" db="bottega" mutable="false"/>
   <!-- I paesi serviti: la chiave è il codice (IT, FR), un testo che dà il sito. -->

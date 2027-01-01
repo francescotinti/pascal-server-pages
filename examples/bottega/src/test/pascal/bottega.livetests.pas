@@ -12,7 +12,7 @@ unit bottega.livetests;
 interface
 
 uses
-  blaise.testing, SysUtils, StrUtils, Generics.Collections, IO.Files, Encoding.Base64, Xml.Parser, pspdb,
+  blaise.testing, SysUtils, StrUtils, Generics.Collections, IO.Files, Encoding.Base64, Xml.Parser, basedb.target, basedb.connection, pspdb,
   testclient, testclient.http, testclient.browser, testclient.site, testclient.text;
 
 type
@@ -86,6 +86,11 @@ type
     procedure MigrationStatus;
     procedure SchemaDraft;
     procedure DraftConstraints(const Draft: string);
+    function OwnConnection(const FileName: string): TDbConnection;
+    procedure RefusedRows;
+    function PhotoRows(Connection: TDbConnection; ProductId: Int): Int;
+    function MigrateOldDatabase(const Context: string): Int;
+    procedure AnOldDatabaseWithRows;
     function InDatabase(const Sql, Table, Column: string): Boolean;
     procedure ProtectedFiles;
     procedure RestApi;
@@ -104,7 +109,96 @@ function LogSettings(const Folder: string): string;
 { Il testo di una lettera salvata dal server: ciò che segue le intestazioni, tolto il base64. }
 function LetterText(const Letter: string): string;
 
+{ Prova su quella base ciò che i vincoli dello schema (migrazione 019) devono rifiutare, e ciò che deve
+  ancora passare: una riga per prova, con ciò che la base ha detto («foreign key», «not null», «unique»,
+  «passa»). Ogni prova è annullata: nella base non cambia nulla. Le righe sono le stesse su ogni server. }
+function ConstraintAnswers(Connection: TDbConnection): string;
+{ Ciò che ConstraintAnswers deve dare. }
+function ExpectedConstraintAnswers: string;
+
 implementation
+
+const
+  { la scrittura, e la risposta attesa }
+  ConstraintTrials: array[0..51] of string = (
+    'update prodotti set categoria_id = 900', 'foreign key',
+    'update caratteristiche set prodotto_id = 900', 'foreign key',
+    'update ordini_righe set ordine_id = 900', 'foreign key',
+    'update ordini_righe set prodotto_id = 900', 'foreign key',
+    'insert into foto (prodotto_id, ordine) values (900, 1)', 'foreign key',
+    'insert into prodotti_etichette (prodotto_id, etichetta_id) values (900, 1)', 'foreign key',
+    'insert into prodotti_etichette (prodotto_id, etichetta_id) values (3, 900)', 'foreign key',
+    'delete from categorie where id = 1', 'foreign key',
+    'delete from prodotti where id = 1', 'foreign key',
+    'delete from ordini where id = 1', 'foreign key',
+    'delete from etichette', 'foreign key',
+    'update categorie set slug = null', 'not null',
+    'update categorie set nome = null', 'not null',
+    'update prodotti set nome = null', 'not null',
+    'update prodotti set prezzo = null', 'not null',
+    'update prodotti set giacenza = null', 'not null',
+    'update prodotti set in_vendita = null', 'not null',
+    'update utenti set nome = null', 'not null',
+    'update utenti set impronta = null', 'not null',
+    'update utenti set ruolo = null', 'not null',
+    'update utenti set attivo = null', 'not null',
+    'update ordini_righe set ordine_id = null', 'not null',
+    'insert into tariffe (zona, codice) values (''IT'', ''standard'')', 'unique',
+    'update prodotti set categoria_id = null', 'passa',
+    'update prodotti set slug = null', 'passa',
+    'update ordini set paese = ''XX''', 'passa');
+
+{ Di che cosa si lamenta la base: le parole di SQLite, PostgreSQL, MySQL e MariaDB. }
+function ConstraintNamed(const Message: string): string;
+var
+  Lower: string;
+begin
+  Lower := LowerCase(Message);
+  if (Pos('not null constraint', Lower) >= 0) or (Pos('not-null constraint', Lower) >= 0) or (Pos('cannot be null', Lower) >= 0) then
+    Result := 'not null'
+  else if Pos('foreign key constraint', Lower) >= 0 then
+    Result := 'foreign key'
+  else if (Pos('unique constraint', Lower) >= 0) or (Pos('duplicate entry', Lower) >= 0) then
+    Result := 'unique'
+  else
+    Result := Message;
+end;
+
+function ConstraintAnswers(Connection: TDbConnection): string;
+var
+  Trial: Int;
+  Answer: string;
+begin
+  Result := '';
+  Trial := 0;
+  while Trial < High(ConstraintTrials) do
+  begin
+    Answer := 'passa';
+    Connection.BeginTransaction();
+    try
+      Connection.Exec(ConstraintTrials[Trial]);
+    except
+      on E: Exception do
+        Answer := ConstraintNamed(E.Message);
+    end;
+    Connection.Rollback();
+    Result := Result + ConstraintTrials[Trial] + ': ' + Answer + #10;
+    Trial := Trial + 2;
+  end;
+end;
+
+function ExpectedConstraintAnswers: string;
+var
+  Trial: Int;
+begin
+  Result := '';
+  Trial := 0;
+  while Trial < High(ConstraintTrials) do
+  begin
+    Result := Result + ConstraintTrials[Trial] + ': ' + ConstraintTrials[Trial + 1] + #10;
+    Trial := Trial + 2;
+  end;
+end;
 
 function LogSettings(const Folder: string): string;
 begin
@@ -946,17 +1040,17 @@ begin
   Self.Check('prodotti: ordinati per il prezzo che la colonna mostra');
   Self.ExpectEquals('3,50 €', TextBetween(FVisitor.Get('admin/prodotti?o=prezzo').Between('<tbody>', '</tr>'), 'class="numero">', '</td>'),
     'il prezzo più basso in cima');
-  { un prodotto la cui categoria non c'è più: l'elenco lo mostra lo stesso, con la cella vuota (la
-    tabella delle categorie è unita con una left join), e ordinando per categoria viene per primo }
+  { un prodotto senza categoria (NULL: un numero che non c'è la base non lo accetta più, migrazione 019):
+    l'elenco lo mostra lo stesso, con la cella vuota (la tabella delle categorie è unita con una left join), e ordinando per categoria viene per primo }
   Self.Check('prodotti: chi non ha una categoria resta nell''elenco');
-  Script := FDataFolder + '/orfano.py';
+  Script := FDataFolder + '/senza-categoria.py';
   PutFile(Script, 'import sqlite3, sys' + #10
     + 'base = sqlite3.connect(sys.argv[1], timeout=5)' + #10
-    + 'base.execute("update prodotti set categoria_id = -categoria_id where id = 20")' + #10
+    + 'base.execute("update prodotti set categoria_id = case when categoria_id is null then 2 end where id = 20")' + #10
     + 'base.commit()' + #10
-    + 'print(base.execute("select nome from prodotti where id = 20").fetchone()[0])' + #10);
+    + 'print(base.execute("select nome from prodotti where id = 20 and coalesce(categoria_id, 2) = 2").fetchone()[0])' + #10);
   Orphan := WithoutLineEnds(CommandOutput(['python3', Script, FTotpBase], ExitCode));
-  Self.Expect((ExitCode = 0) and (Orphan <> ''), 'orfano.py: ' + Orphan);
+  Self.Expect((ExitCode = 0) and (Orphan <> ''), 'senza-categoria.py: ' + Orphan);
   Shop := FVisitor.Get('admin/prodotti?o=categoria');
   Self.ExpectEquals('<tr><td>' + Orphan + '</td><td></td>', Copy(Shop.Between('<tbody>', '</tr>'), 0, Length('<tr><td>' + Orphan + '</td><td></td>')),
     'la prima riga: il prodotto senza categoria, con la cella vuota');
@@ -1809,6 +1903,7 @@ procedure TBottegaLiveTests.RestartsAndReset;
 var
   Images: string;
   NoContext: TTestSite;
+  Gap: TDbConnection;
 begin
   Images := FSiteFolder + '/../../tests/immagini';
   Self.Check('avvio: il ripristino senza nome e parola è rifiutato con una riga sola');
@@ -1831,6 +1926,10 @@ begin
     apertura dell'elenco }
   PutFile(Self.Uploaded('originale-prodotto-3.jpg'), FileText(Images + '/girata.jpg'));
   PutFile(Self.Uploaded('prodotto-3-mini.jpg'), FileText(Images + '/dritta.jpg'));
+  { e uno di un prodotto che non c'è, con un numero più basso dell'ultimo: un buco fra i numeri }
+  PutFile(Self.Uploaded('originale-prodotto-800.jpg'), FileText(Images + '/girata.jpg'));
+  Gap := Self.OwnConnection('base.sqlite');
+  Gap.Exec('insert into prodotti (id, nome, prezzo, giacenza, in_vendita) values (801, ''Segnaposto'', 1, 0, 0)');
   Self.Restart(['BOTTEGA_ADMIN=prova', 'BOTTEGA_ADMIN_PASSWORD=altra-parola-senza-reset'], '');
   Self.Check('senza reset l ambiente non cambia la parola di chi c è già');
   Self.ExpectEquals('401 ', Self.Enter(FVisitor, 'prova', 'altra-parola-senza-reset'), 'la parola dell''ambiente');
@@ -1841,9 +1940,13 @@ begin
   Self.ExpectEquals('302 /admin/attiva', Self.Submit(FVisitor, 'admin/entra', ['nome=prova', 'parola=parola-dopo-il-reset']), 'la parola nuova');
   Self.ExpectEquals('302 /admin/profilo', Self.Enter(FVisitor, 'prova', 'parola-dopo-il-reset'), 'ingresso con l''attivazione');
   FVisitor.Get('admin/utenti').ExpectText('>magazzino</a>');
-  Self.Check('foto col nome vecchio: convertite da sole, l originale resta');
-  FVisitor.Get('admin/prodotti');
-  Self.ExpectEquals('foto-1-grande.jpg foto-1-media.jpg foto-1-mini.jpg originale-prodotto-3.jpg ', Self.UploadedNames(), 'file caricati');
+  Self.Check('foto col nome vecchio: convertite da sole, l originale resta; quella di un prodotto che non c è resta un file e basta');
+  FVisitor.Get('admin/prodotti').ExpectStatus(200);
+  Self.ExpectEquals('foto-1-grande.jpg foto-1-media.jpg foto-1-mini.jpg originale-prodotto-3.jpg originale-prodotto-800.jpg ', Self.UploadedNames(), 'file caricati');
+  Self.ExpectNumber(0, Self.PhotoRows(Gap, 800), 'foto del prodotto che non c''è');
+  DeleteFile(Self.Uploaded('originale-prodotto-800.jpg'));
+  Gap.Exec('delete from prodotti where id = 801');
+  Gap.Close();
   Self.ExpectEquals('160x160', JpegSize(Self.Uploaded('foto-1-mini.jpg')), 'misure della miniatura');
   Self.ExpectServed('foto/3/1/mini', 'foto-1-mini.jpg');
   FVisitor.Get('admin/prodotti');
@@ -2159,11 +2262,12 @@ begin
   Self.SiteOptions(Command, 'base.sqlite');
   Command.Option('--migrate-status');
   Command.Start();
-  Self.Check('migrazioni: la base ha i tredici file della cartella (undici SQL, due .psp) e i quattro passi compilati del motore (le tabelle dei token, dei valori monouso, del secondo fattore e della coda dei lavori), e il comando che lo dice esce con 0');
+  Self.Check('migrazioni: la base ha i quattordici file della cartella (dodici SQL, due .psp), i quattro passi compilati del motore (le tabelle dei token, dei valori monouso, del secondo fattore e della coda dei lavori) e quello del sito (le righe da vincolare), e il comando che lo dice esce con 0');
   Self.ExpectNumber(0, Command.WaitExit(20000), 'esito del comando');
   Written := Command.Output();
-  Self.ExpectNumber(13, AllMatches(Written, '^bottega: 0[01][0-9]_.*\.(sql|psp): applicata \(20').Count, 'file applicati');
-  Self.ExpectNumber(17, CountIn(Written, #10), 'righe scritte dal comando');
+  Self.ExpectNumber(14, AllMatches(Written, '^bottega: 0[01][0-9]_.*\.(sql|psp): applicata \(20').Count, 'file applicati');
+  Self.ExpectNumber(19, CountIn(Written, #10), 'righe scritte dal comando');
+  Self.Expect(HasMatch(Written, '^bottega: 018 righe da vincolare: applicata \(20'), 'manca il passo delle righe da vincolare');
   Self.Expect(HasMatch(Written, '^bottega: 015 lavori: applicata \(20'), 'manca il passo della coda dei lavori');
   Self.Expect(HasMatch(Written, '^bottega: 013 secondo fattore: applicata \(20'), 'manca il passo del secondo fattore');
   Self.Expect(HasMatch(Written, '^bottega: 011 token: applicata \(20'), 'manca il passo dei token');
@@ -2239,22 +2343,30 @@ const
   UniqueIndexes = 'select count(*) as quanti from pragma_index_list(:tabella) l join pragma_index_info(l.name) i '
     + 'where l."unique" = 1 and i.name = :colonna and (select count(*) from pragma_index_info(l.name)) = 1';
   NotNullColumns = 'select count(*) as quanti from pragma_table_info(:tabella) where "notnull" = 1 and name = :colonna';
+  ForeignKeys = 'select count(*) as quanti from pragma_foreign_key_list(:tabella) k join pragma_table_info(k."table") p on p.name = k."to" '
+    + 'where k."from" || char(62) || k."table" || char(62) || k."to" || char(62) || lower(p.type) = :colonna';
 var
-  Lines, Columns: TList<string>;
-  LineIndex, ColumnIndex, Declared: Int;
+  Lines, Columns, Links: TList<string>;
+  LineIndex, ColumnIndex, Declared, DeclaredLinks: Int;
   Table, Column: string;
 begin
-  Self.Check('schema dalle classi: i vincoli detti nel metodo Mapping (slug di categorie e prodotti, codice dell ordine, versione della categoria)');
-  Self.Expect(HasMatch(Draft, '^create table categorie \(.*slug text unique'), 'lo slug di una categoria non è unico: ' + Draft);
+  Self.Check('schema dalle classi: i vincoli detti nel metodo Mapping (slug di categorie e prodotti, codice dell ordine, versione della categoria, la categoria di un prodotto, le righe di un ordine)');
+  Self.Expect(HasMatch(Draft, '^create table categorie \(.*slug text not null unique, nome text not null'), 'slug e nome di una categoria: ' + Draft);
   Self.Expect(HasMatch(Draft, '^create table categorie \(.*versione integer not null'), 'la versione di una categoria può mancare: ' + Draft);
   Self.Expect(HasMatch(Draft, '^create table prodotti \(.*slug text unique'), 'lo slug di un prodotto non è unico: ' + Draft);
   Self.Expect(HasMatch(Draft, '^create table ordini \(.*codice text unique'), 'il codice di un ordine non è unico: ' + Draft);
-  Self.Check('schema dalle classi: i vincoli detti nel file del sito (nome e posta di un utente, nome di un etichetta)');
-  Self.Expect(HasMatch(Draft, '^create table utenti \(.*nome text unique'), 'il nome di un utente non è unico: ' + Draft);
+  Self.Expect(HasMatch(Draft, '^create table prodotti \(.*nome text not null.*prezzo integer not null, giacenza integer not null.*in_vendita integer not null'), 'nome, prezzo, giacenza e in_vendita di un prodotto: ' + Draft);
+  Self.Expect(HasMatch(Draft, '^create table prodotti \(.*constraint fk_prodotti_categoria_id foreign key \(categoria_id\) references categorie \(id\)'), 'la categoria di un prodotto non è una chiave esterna: ' + Draft);
+  Self.Expect(HasMatch(Draft, '^create table ordini_righe \(.*constraint fk_ordini_righe_ordine_id foreign key \(ordine_id\) references ordini \(id\)'), 'l ordine di una riga non è una chiave esterna: ' + Draft);
+  Self.Check('schema dalle classi: i vincoli detti nel file del sito (nome, posta e colonne obbligatorie di un utente, nome di un etichetta, l ordine di una riga)');
+  Self.Expect(HasMatch(Draft, '^create table utenti \(.*ruolo text not null.*impronta text not null, attivo integer not null'), 'impronta, ruolo e attivo di un utente: ' + Draft);
+  Self.Expect(HasMatch(Draft, '^create table ordini_righe \(.*ordine_id integer not null'), 'una riga può stare senza ordine: ' + Draft);
+  Self.Expect(HasMatch(Draft, '^create table utenti \(.*nome text not null unique'), 'il nome di un utente: ' + Draft);
   Self.Expect(HasMatch(Draft, '^create table utenti \(.*email text unique'), 'la posta di un utente non è unica: ' + Draft);
   Self.Expect(HasMatch(Draft, '^create table etichette \(.*nome text not null unique'), 'il nome di un etichetta: ' + Draft);
-  Self.Check('schema dalle classi: ogni unique e not null della bozza c è davvero nella base nata dalle migrazioni');
+  Self.Check('schema dalle classi: ogni unique, not null e chiave esterna della bozza c è davvero nella base nata dalle migrazioni');
   Declared := 0;
+  DeclaredLinks := 0;
   Lines := AllMatches(Draft, '^create table .*');
   for LineIndex := 0 to Lines.Count - 1 do
   begin
@@ -2275,12 +2387,143 @@ begin
         Self.Expect(Self.InDatabase(NotNullColumns, Table, Column), 'nella base può essere NULL: ' + Table + '.' + Column);
       end;
     end;
+    { le chiavi esterne: nella base la stessa colonna porta alla stessa tabella, e la colonna a cui porta è intera come nella bozza }
+    Links := AllMatches(Lines[LineIndex], 'foreign key \([a-z_]+\) references [a-z_]+ \([a-z_]+\)');
+    for ColumnIndex := 0 to Links.Count - 1 do
+    begin
+      DeclaredLinks := DeclaredLinks + 1;
+      Column := AllBetween(Links[ColumnIndex], 'foreign key (', ')')[0] + '>' + AllBetween(Links[ColumnIndex], 'references ', ' (')[0] + '>id>integer';
+      Self.Expect(Self.InDatabase(ForeignKeys, Table, Column), 'nella base non c''è la chiave esterna ' + Table + '.' + Column);
+    end;
   end;
-  { sei unique e quattro not null (due della tabella di mezzo delle etichette) }
-  Self.ExpectNumber(10, Declared, 'vincoli trovati nella bozza');
-  Self.Check('schema dalle classi: nessuna lunghezza e nessuna chiave esterna, che le migrazioni non hanno su tutti i server');
+  { sei unique e quindici not null (due della tabella di mezzo delle etichette); le chiavi esterne sono sei:
+    la settima della base è delle foto, che non hanno una classe }
+  Self.ExpectNumber(21, Declared, 'vincoli trovati nella bozza');
+  Self.ExpectNumber(6, DeclaredLinks, 'chiavi esterne trovate nella bozza');
+  Self.Check('schema dalle classi: nessuna lunghezza, che le migrazioni hanno solo su MySQL; e il paese di un ordine non è una chiave esterna');
   Self.ExpectNumber(0, CountIn(Draft, 'varchar('), 'lunghezze');
-  Self.ExpectNumber(0, CountIn(Draft, 'foreign key'), 'chiavi esterne');
+  Self.ExpectNumber(0, CountIn(Draft, 'references paesi'), 'chiavi esterne verso i paesi');
+end;
+
+{ Una connessione della prova a un file SQLite della sua cartella, con le chiavi esterne accese come
+  quelle del sito. Chi la chiede la chiude. }
+function TBottegaLiveTests.OwnConnection(const FileName: string): TDbConnection;
+begin
+  Result := TDbConnection.Create('prova', DbParseTarget('prova', FDataFolder + '/' + FileName), 20000, 10000);
+end;
+
+function TBottegaLiveTests.PhotoRows(Connection: TDbConnection; ProductId: Int): Int;
+var
+  Statement: TDbStatement;
+begin
+  Statement := Connection.Prepare('select count(*) from foto where prodotto_id = ' + IntToStr(ProductId));
+  Statement.Next();
+  Result := Int(Statement.AsInteger(0));
+  Statement.Close();
+end;
+
+{ I vincoli della migrazione 019: a rifiutare è la base, chiunque scriva. }
+procedure TBottegaLiveTests.RefusedRows;
+var
+  Connection: TDbConnection;
+begin
+  Self.Check('vincoli: la base rifiuta una riga senza il suo padre, un padre che ha figli da togliere, un valore obbligatorio che manca, una tariffa doppia; un prodotto senza categoria o senza indirizzo e un ordine di un paese sparito passano');
+  Connection := Self.OwnConnection('base.sqlite');
+  Self.ExpectEquals(ExpectedConstraintAnswers(), ConstraintAnswers(Connection), 'ciò che la base ha risposto');
+  Connection.Close();
+end;
+
+{ Avvia il sito sulla base vecchia con quel file del sito e lo ferma: 0 se è partito, altrimenti
+  l'esito con cui si è rifiutato, e in FRefusal ciò che ha scritto. }
+function TBottegaLiveTests.MigrateOldDatabase(const Context: string): Int;
+var
+  Site: TTestSite;
+begin
+  Site := Self.NewSite(ProgramFolder() + '/bottega');
+  Site.Option('--root=' + FSiteFolder + '/www');
+  Site.Option('--views=' + FSiteFolder + '/views');
+  Site.Option('--context=' + Context);
+  Site.Option('--db=bottega=' + FDataFolder + '/vecchia.sqlite');
+  Result := 0;
+  Site.Start();
+  if not Site.WaitReady('/stile.css', 20000) then
+    Result := Site.WaitExit(20000);
+  FRefusal := Site.Output();
+  Site.Stop();
+end;
+
+{ Una base che ha già righe quando arrivano i vincoli: nasce con le migrazioni senza il file 019, le si
+  mettono dentro righe che i vincoli rifiuterebbero, e poi la si apre col sito di oggi. }
+procedure TBottegaLiveTests.AnOldDatabaseWithRows;
+const
+  { ciò che la copia delle tabelle deve lasciare com'era: quante righe, e i loro numeri }
+  Kept = 'select (select count(*) || char(32) || sum(id) || char(32) || sum(prezzo) from prodotti) || char(44) || '
+    + '(select count(*) || char(32) || sum(id * prodotto_id) from caratteristiche) || char(44) || '
+    + '(select count(*) || char(32) || sum(id * prodotto_id + ordine_id) from ordini_righe) || char(44) || '
+    + '(select count(*) || char(32) || sum(prodotto_id * etichetta_id) from prodotti_etichette) || char(44) || '
+    + '(select count(*) || char(32) || sum(id * ordine) from categorie)';
+  Broken = 'select group_concat(id || char(32) || coalesce(giacenza, char(45)) || char(32) || coalesce(in_vendita, char(45)) || char(32) '
+    + '|| coalesce(categoria_id, char(45)), char(44)) from (select * from prodotti where id between 5 and 8 order by id)';
+var
+  OldContext, Before: string;
+  Names: TList<string>;
+  Index: Int;
+  Connection: TDbConnection;
+
+  function OneText(const Sql: string): string;
+  var
+    Statement: TDbStatement;
+  begin
+    Statement := Connection.Prepare(Sql);
+    Statement.Next();
+    Result := Statement.AsText(0);
+    Statement.Close();
+  end;
+
+begin
+  OldContext := FDataFolder + '/vecchio';
+  Names := FilesIn(FSiteFolder + '/migrazioni');
+  for Index := 0 to Names.Count - 1 do
+    if not StartsStr('019_', Names[Index]) then
+      PutFile(OldContext + '/migrazioni/' + Names[Index], FileText(FSiteFolder + '/migrazioni/' + Names[Index]));
+  PutFile(OldContext + '/context.xml', FileText(FSiteFolder + '/context.xml'));
+  Self.Check('vincoli: su una base con righe che li violano il sito non parte, dice quali sono e non cambia nulla');
+  Self.ExpectNumber(0, Self.MigrateOldDatabase(OldContext + '/context.xml'), 'la base senza i vincoli: ' + FRefusal);
+  Connection := Self.OwnConnection('vecchia.sqlite');
+  Connection.Exec('delete from psp_migrations where version = 18');
+  Connection.Exec('update prodotti set giacenza = null where id = 5');
+  Connection.Exec('update prodotti set in_vendita = null where id = 6');
+  Connection.Exec('update prodotti set categoria_id = 0 where id = 7');
+  Connection.Exec('update prodotti set categoria_id = 77 where id = 8');
+  Connection.Exec('update prodotti set nome = null where id = 10');
+  Connection.Exec('update caratteristiche set prodotto_id = 900 + id where id <= 12');
+  Connection.Exec('insert into tariffe (id, zona, codice) values (50, ''IT'', ''ritiro'')');
+  Self.ExpectNumber(2, Self.MigrateOldDatabase(FSiteFolder + '/context.xml'), 'esito del programma');
+  Self.Expect(Pos('bottega: migrazione 018 righe da vincolare (base bottega), nel codice: righe che i vincoli del file 019 rifiuterebbero, da sistemare a mano '
+    + 'prima di riprovare: prodotti.categoria_id nomina numeri che in categorie non ci sono: 77; caratteristiche.prodotto_id nomina numeri che in '
+    + 'prodotti non ci sono: 901, 902, 903, 904, 905, 906, 907, 908, 909, 910 e altri 2; prodotti.nome manca nelle righe 10; tariffe con zona e '
+    + 'codice di un''altra: 50 (di questa migrazione non è rimasto nulla)', FRefusal) >= 0, 'il motivo: ' + FRefusal);
+  Self.ExpectEquals('5 - 1 1,6 18 - 1,7 30 1 0,8 5 1 77', OneText(Broken), 'le righe dopo il rifiuto');
+  Self.ExpectEquals('17', OneText('select max(version) from psp_migrations'), 'l''ultima migrazione applicata');
+  Self.Check('vincoli: sistemate quelle righe il sito parte; un valore che mancava è 0, un legame a 0 è vuoto, e le tabelle rifatte hanno le righe e i numeri di prima');
+  Connection.Exec('update prodotti set categoria_id = 1 where id = 8');
+  Connection.Exec('update prodotti set nome = ''Rimesso'' where id = 10');
+  Connection.Exec('update caratteristiche set prodotto_id = 1 where id <= 12');
+  Connection.Exec('delete from tariffe where id = 50');
+  Before := OneText(Kept);
+  Connection.Close();
+  Self.ExpectNumber(0, Self.MigrateOldDatabase(FSiteFolder + '/context.xml'), 'esito del programma: ' + FRefusal);
+  Self.Expect(Pos('019_vincoli.sql applicata', FRefusal) >= 0, 'il file dei vincoli non è stato applicato: ' + FRefusal);
+  { il programma ha rifatto le tabelle: una connessione nuova, che non abbia istruzioni preparate su quelle di prima }
+  Connection := Self.OwnConnection('vecchia.sqlite');
+  Self.ExpectEquals(Before, OneText(Kept), 'righe e numeri delle tabelle rifatte');
+  Self.ExpectEquals('5 0 1 1,6 18 0 1,7 30 1 -,8 5 1 1', OneText(Broken), 'le righe riempite');
+  Self.ExpectEquals('0', OneText('select count(*) from sqlite_master where sql like ''%nuova%'''), 'tabelle d''appoggio rimaste');
+  Self.Check('vincoli: la base vecchia, migrata, rifiuta ciò che rifiuta una base nuova');
+  { nella base vecchia non c'è nessun utente: senza righe nessuna update fallisce }
+  Connection.Exec('insert into utenti (nome, impronta, ruolo, attivo) values (''prova'', ''x'', ''ordini'', 0)');
+  Self.ExpectEquals(ExpectedConstraintAnswers(), ConstraintAnswers(Connection), 'ciò che la base ha risposto');
+  Connection.Close();
 end;
 
 function TBottegaLiveTests.Outside(const Path: string): string;
@@ -2809,6 +3052,8 @@ begin
   Self.ExternalProvider();
   Self.MigrationStatus();
   Self.SchemaDraft();
+  Self.RefusedRows();
+  Self.AnOldDatabaseWithRows();
   Self.ProtectedFiles();
   Self.RestApi();
   Self.MailThroughARelay();

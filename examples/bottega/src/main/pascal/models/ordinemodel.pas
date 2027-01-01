@@ -6,7 +6,7 @@ unit ordinemodel;
 interface
 
 uses
-  SysUtils, Generics.Collections, DateUtils, pspbean, pspmapping, paesemodel;
+  SysUtils, Generics.Collections, DateUtils, pspbean, pspmapping, paesemodel, prodottomodel;
 
 const
   { i dati del cliente raccolti dal checkout }
@@ -35,6 +35,11 @@ type
   private
     FId, FOrdineId, FProdottoId, FQuanti, FPrezzoCent: Int;
     FNome: string;
+    FProdotto: TProdotto;
+  public
+    { il prodotto venduto, come oggetto legato (context.xml): c'è perché la colonna è una chiave
+      esterna. Il sito non lo carica mai, mostra nome e prezzo di quel giorno; nil se non è stato caricato }
+    property Prodotto: TProdotto read FProdotto write FProdotto;
   published
     property Id: Int read FId write FId;
     property OrdineId: Int read FOrdineId write FOrdineId;
@@ -122,6 +127,9 @@ begin
   Into.Children('Voci', 'OrdineId', 'Id');
   { la cascata: chi dà alla sessione un ordine nuovo le dà anche le sue righe }
   Into.Cascade('Voci', 'save');
+  { una riga non sta senza il suo ordine: chiave esterna, nella tabella delle righe. Il paese invece
+    no: può sparire, e l'ordine resta col suo codice (Recapito) }
+  Into.ForeignKey('Voci');
 end;
 
 function TOrdine.GetRighe: Int;

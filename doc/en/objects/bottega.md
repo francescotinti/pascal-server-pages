@@ -43,7 +43,7 @@ For MySQL and MariaDB the address is `mysql://USER@127.0.0.1:3306/bottega`.
 
 There are three migration folders, each holding the whole schema, and the site file says which one is for
 which server (`<migrations … driver="postgres">`; `mysql` covers MariaDB too). The numbers are the same, so the
-compiled steps (11, 12, 13 and 15) fall in the same place; a schema change is a new file, with the same
+compiled steps (11, 12, 13, 15 and 18) fall in the same place; a schema change is a new file, with the same
 number, in all three. The new folders are for new databases: they do not carry over the data of a SQLite
 database. What differs from SQLite:
 
@@ -56,16 +56,38 @@ database. What differs from SQLite:
 - on MySQL `create` and `alter` commit by themselves: a start interrupted halfway through a file leaves the
   tables already created, and one starts again from an empty database.
 
-**Lengths and constraints.** The mapping repeats the constraints that the migrations give the tables on all
-three servers, and no more: in the `Mapping` method the unique slug of `TCategoria` and of `TProdotto`, the
-`not null` version of `TCategoria`, the unique code of `TOrdine`; in `context.xml` the unique name and mail
-address of `TUtente` (`unique="true"`) and the name of `TEtichetta` (`not-null="true" unique="true"`). They
-serve one thing only, the draft of `--schema=bottega`: the real schema stays in the migrations, and it is the
-database that refuses a duplicate. There are no lengths: the `varchar(n)` are only in the MySQL folder, which
-wants them for the indexed texts, and elsewhere those columns are `text`. There are no foreign keys either,
-because none of the three folders creates any. The test of the bottega checks that every constraint of the
-draft is in the SQLite database born from the migrations; a new constraint is declared together with the file
-that creates it in the three folders.
+**Lengths and constraints.** What the tables refuse, since migration 019 (`019_vincoli.sql`, in all three
+folders):
+
+| Constraint | Where |
+|---|---|
+| foreign key | `prodotti.categoria_id`; `caratteristiche.prodotto_id`; `foto.prodotto_id`; `ordini_righe.ordine_id` and `prodotto_id`; the two columns of `prodotti_etichette` |
+| `not null` | `categorie`: `slug`, `nome`, `versione`; `prodotti`: `nome`, `prezzo`, `giacenza`, `in_vendita`; `utenti`: `nome`, `impronta`, `ruolo`, `attivo`; `ordini_righe.ordine_id`; `etichette.nome` |
+| `unique` | `categorie.slug`, `prodotti.slug`, `ordini.codice`, `utenti.nome`, `utenti.email`, `etichette.nome`; `tariffe`: zone and code together |
+
+The slug of a product stays NULL until the product has one, and a product may have no category (NULL).
+`ordini.paese` is not a foreign key on purpose: a country may disappear, and the order keeps its code. The foreign
+keys have no `on delete`: the database refuses to remove a row that others name. The site never gets there: a
+category is removed only when it is empty (the area says so), a product is taken off sale, an order is never
+deleted.
+
+The mapping declares the same constraints, for the draft of `--schema=bottega`: in the `Mapping` method of
+`TCategoria`, `TProdotto` and `TOrdine` (`NotNull`, `Unique`, `ForeignKey`), in `context.xml` for `TUtente`,
+`TRigaOrdine`, `TSchedaTecnica` and `TEtichetta` (`not-null`, `unique`, `foreign-key`). They are not extra checks:
+it is the database that refuses. Two constraints the mapping cannot say, and they are in the migrations only: the
+`unique` over two columns of the rates and the foreign key of the photos, which have no class. There are no
+lengths: the `varchar(n)` are only in the MySQL folder, which wants them for the indexed texts, and elsewhere those
+columns are `text`. On PostgreSQL and MySQL the draft writes integers as `bigint`, the migrations as `integer`: a new
+table taken from the draft must be corrected before linking it to an existing one, because MySQL refuses a foreign
+key between two different types. The test checks that every constraint of the draft is in the SQLite database born
+from the migrations, and that the four databases refuse the same writes.
+
+**A database that already has rows.** Before file 019 the compiled step 018 runs (`constraintcheck.pas`). It fills in
+what the site already read that way: a NULL `giacenza`, `in_vendita` or `attivo` becomes 0, a link holding 0 becomes
+NULL. For anything else (a number the other table does not have, a missing name, two equal rates) it stops the
+start and says which rows they are, without deleting or changing anything: fix them by hand and start again. On
+SQLite file 019 rebuilds the tables, because a constraint cannot be added there: whoever one day rebuilds a table
+named by others should read the comment at the top of that file.
 
 Who calls whom: the controller asks a DAO to fill in a model, then chooses the view; the view reads
 the model. A DAO is an ordinary Pascal class (not a site object) created on the database session

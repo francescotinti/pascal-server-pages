@@ -121,10 +121,6 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
   migrazione?).
 - I README di `migrationsdb`, `authdb` e `logkit` non sono stati riletti dall'utente.
 - Certificati client verso la base; basi in sola lettura.
-- **L'attributo `driver` di `<migrations>`** (scelta dell'assistente, 2027-01-01, da confermare): una cartella
-  di migrazioni per server, `<migrations db="…" driver="postgres" path="…"/>`, e quella senza `driver` come
-  riserva. Scartato: un segnaposto `{vendor}` nel percorso, come quello di Spring Boot per Flyway, che avrebbe spostato i file
-  SQLite già applicati.
 
 ## ORM
 
@@ -152,13 +148,11 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
   esterna detta dalla classe (come la cascata). Fuori: valori predefiniti, indici dichiarati, `unique` su
   più colonne, precisione dei numeri. Le lunghezze della mappatura e il `max-length` delle regole dei
   moduli (`Rules`) si dichiarano in due posti, senza che l'uno sappia dell'altro.
-- **Vincoli della bottega** (H6d D3, 2027-01-01): la mappatura dichiara solo ciò che le tre cartelle di migrazioni
-  hanno tutte (scelta dell'assistente), quindi nessuna lunghezza e nessuna chiave esterna. Le migrazioni non
-  hanno, e sarebbe da decidere se aggiungere con un file nuovo nelle tre cartelle: le chiavi esterne
-  (`prodotti.categoria_id`, `caratteristiche.prodotto_id`, `ordini_righe.ordine_id` e `prodotto_id`,
-  `foto.prodotto_id`, le due di `prodotti_etichette`; `ordini.paese` no, un paese può sparire); `not null` su
-  slug e nome delle categorie, nome, prezzo, giacenza e `in_vendita` dei prodotti, nome, impronta, ruolo e
-  attivo degli utenti; `unique` su `tariffe (zona, codice)`, che la mappatura non sa dire.
+- **Vincoli della bottega** (2027-01-01): chiesti dall'utente, messi con le migrazioni 018 e 019 e dichiarati
+  nella mappatura. Scelte dell'assistente: senza `on delete`; `ordini.paese` senza chiave esterna; su una base
+  piena il passo 018 riempie tre colonne con 0 e per il resto ferma l'avvio senza cancellare. Da sapere: la
+  bozza di `--schema` scrive `bigint` dove le tabelle della bottega hanno `integer` (una tabella presa dalla
+  bozza va corretta prima di legarla); chi rifà su SQLite una tabella nominata da altre deve rifare anche i figli.
 - **La bozza su MySQL non dice l'ordinamento** (trovato il 2027-01-01): `create table … default charset=utf8mb4`
   senza `collate`; con quello predefinito del server un `unique` considera uguali «Regalo» e «regalo». Le
   tabelle della bottega sono `utf8mb4_bin`. Sarebbe una scelta nella libreria (un ordinamento dichiarato, o

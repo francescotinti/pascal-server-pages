@@ -129,7 +129,7 @@ guard: without users and without the first administrator in the environment (`BO
 `BOTTEGA_ADMIN_PASSWORD`, described at the top of `examples/bottega/avvia.sh`) it answers 404 with «Pagina non
 trovata.»; with the area turned on it redirects to `/admin/entra`.
 
-    ./build.sh livetest -m bottega         # expected last line: ALL OK (289 checks)
+    ./build.sh livetest -m bottega         # expected last line: ALL OK (293 checks)
 
 ## Typical errors
 

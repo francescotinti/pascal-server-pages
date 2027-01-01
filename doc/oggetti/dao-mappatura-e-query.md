@@ -465,5 +465,5 @@ quando ogni riga ne ha uno:
 
 Su SQLite il commento dice che la tabella va rifatta: non c'è un altro modo.
 
-Nella bottega: `TCategoria`, `TProdotto` e `TOrdine` nel metodo `Mapping`, `TUtente` e `TEtichetta` in
-`context.xml` ([`bottega.md`](bottega.md), «Lunghezze e vincoli»).
+Nella bottega: `TCategoria`, `TProdotto` e `TOrdine` nel metodo `Mapping`, `TUtente`, `TRigaOrdine`,
+`TSchedaTecnica` e `TEtichetta` in `context.xml` ([`bottega.md`](bottega.md), «Lunghezze e vincoli»).

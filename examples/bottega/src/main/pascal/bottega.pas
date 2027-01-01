@@ -7,7 +7,7 @@
 program bottega;
 
 uses
-  SysUtils, pspdmain, pspmigrate, pspauth, pspjobqueue, adminconfig, fornitoreconfig, bottegabeans;
+  SysUtils, pspdmain, pspmigrate, pspauth, pspjobqueue, adminconfig, fornitoreconfig, constraintcheck, bottegabeans;
 
 begin
   { un ambiente sbagliato (parola corta, ripristino senza nome) ferma l'avvio con una riga sola,
@@ -34,6 +34,9 @@ begin
   { e le due della coda dei lavori (psp_jobs, psp_job_runs), che <job-queue> di context.xml usa:
     il 014 è un file di migrazioni/ }
   PspAddMigrationStep('bottega', 15, '015 lavori', TPspJobTableStep.Create());
+  { e uno del sito (constraintcheck.pas): le righe che ci sono già rispettano i vincoli che il file
+    019 sta per mettere? Se no l'avvio si ferma qui e dice quali, prima di toccare le tabelle }
+  PspAddMigrationStep('bottega', 18, '018 righe da vincolare', TConstraintCheckStep.Create());
   { senza il file del sito non c'è nessun indirizzo: meglio non partire }
   PspContextRequired := True;
   PspRunHttpServer('bottega');

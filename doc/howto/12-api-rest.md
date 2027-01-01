@@ -141,7 +141,7 @@ crea da `/admin/profilo` (l'area vuole `BOTTEGA_ADMIN` e `BOTTEGA_ADMIN_PASSWORD
 La risposta attesa è 201 con `Location: /api/prodotti/N`. Tutto il giro (token, 401, 403, 415, 422, 201,
 `PUT`, `DELETE`, registro) lo fa la prova della bottega:
 
-    ./build.sh livetest -m bottega          # ultima riga attesa: ALL OK (289 checks)
+    ./build.sh livetest -m bottega          # ultima riga attesa: ALL OK (293 checks)
 
 ## Errori tipici
 

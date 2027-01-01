@@ -14,7 +14,7 @@ HTTP come un browser (cookie, moduli col token, file caricati) e dice che cosa s
 
 - Lo usano lo scheletro (`examples/scheletro/src/test/pascal`, 10 verifiche), lo starter (5) e l'emporio, che non è un
   modulo: le sue prove stanno con quelle del server (`pspd/src/test/pascal/emporio.livetests.pas`, 57
-  verifiche; `./build.sh livetest -m pspd`). La bottega ha tutte le sue (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 289 verifiche:
+  verifiche; `./build.sh livetest -m pspd`). La bottega ha tutte le sue (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 293 verifiche:
   negozio, area riservata, secondo fattore, fornitore esterno, API, relay della posta; vogliono `python3`
   per `tools/codice.py`, `fornitore_finto.py` e `relay_finto.py`). Il server ha le sue accanto a quelle
   dell'emporio (`server.livetests.pas`: dieci prove, una per argomento, che si lanciano anche da sole:
@@ -66,14 +66,14 @@ indicata viene sporcata con le tabelle di prova. Varianti: in coda all'indirizzo
 
 Con una delle tre variabili impostata, il `TestRunner` della bottega ha una prova in più
 (`examples/bottega/src/test/pascal/bottega.servertests.pas`, classe `TBottegaServersLiveTests`, un metodo per
-server: `Postgres`, `MariaDb`, `Mysql8`): lo stesso giro del sito, 125 passi, fatto prima su SQLite e poi sul
+server: `Postgres`, `MariaDb`, `Mysql8`): lo stesso giro del sito, 126 passi, fatto prima su SQLite e poi sul
 server, e ogni risposta confrontata con quella di SQLite (tolti porta, token, identificativi e momenti). Non ci
 sono attese registrate; ogni passo dice anche l'esito atteso. Il giro: negozio, carrello e due ordini con le
 loro lettere, ingresso col secondo fattore, ordini e riepilogo, prodotti, categorie, utenti e parola
 dimenticata, API, registro, tre scritture rifiutate a metà, un riavvio sulla stessa base. La fa
 `./build.sh livetest` (o `-m bottega`); da sola, con quante variabili si vuole:
 
-    tools/livetest.sh examples/bottega/target/TestRunner 0+125 --suite TBottegaServersLiveTests
+    tools/livetest.sh examples/bottega/target/TestRunner 0+126 --suite TBottegaServersLiveTests
 
 `N+M` è il conto preteso: N verifiche sempre, M in più per ogni server dato (`pasbuild-plugins.properties`).
 

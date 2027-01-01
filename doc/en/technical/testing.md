@@ -14,7 +14,7 @@ came instead. The tests are `blaise.testing` tests in the site's `src/test/pasca
 
 - The scheletro uses it (`examples/scheletro/src/test/pascal`, 10 checks), the starter (5) and so does the emporio, which
   is not a module: its tests live with the server's (`pspd/src/test/pascal/emporio.livetests.pas`, 57
-  checks; `./build.sh livetest -m pspd`). The bottega has all of hers (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 289 checks:
+  checks; `./build.sh livetest -m pspd`). The bottega has all of hers (`examples/bottega/src/test/pascal/bottega.livetests.pas`, 293 checks:
   shop, reserved area, second factor, external provider, API, mail relay; they want `python3` for
   `tools/codice.py`, `fornitore_finto.py` and `relay_finto.py`). The server has its own next to the
   emporio's (`server.livetests.pas`: ten tests, one per subject, that can also be run alone:
@@ -66,14 +66,14 @@ database indicated gets dirtied with the test tables. Variants: at the end of th
 
 With one of the three variables set, the bottega's `TestRunner` has one more test
 (`examples/bottega/src/test/pascal/bottega.servertests.pas`, class `TBottegaServersLiveTests`, one method per
-server: `Postgres`, `MariaDb`, `Mysql8`): the same tour of the site, 125 steps, made first on SQLite and then on the
+server: `Postgres`, `MariaDb`, `Mysql8`): the same tour of the site, 126 steps, made first on SQLite and then on the
 server, with every response compared with SQLite's (port, tokens, identifiers and moments removed). There are no
 recorded responses; each step also states the outcome it expects. The tour: shop, cart and two orders with their
 letters, login with the second factor, orders and summary, products, categories, users and the forgotten
 password, API, log, three writes refused halfway, a restart on the same database. `./build.sh livetest` runs it
 (or `-m bottega`); alone, with as many variables as you like:
 
-    tools/livetest.sh examples/bottega/target/TestRunner 0+125 --suite TBottegaServersLiveTests
+    tools/livetest.sh examples/bottega/target/TestRunner 0+126 --suite TBottegaServersLiveTests
 
 `N+M` is the count demanded: N checks always, M more for each server given (`pasbuild-plugins.properties`).
 

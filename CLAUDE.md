@@ -89,7 +89,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   scheletro `context.xml` (il file del sito, `--context`) dichiara oggetti, DAO iniettati, indirizzi e la
   cartella `migrazioni/` (lo schema: file SQL numerati; un cambio è un file nuovo, quelli applicati non si toccano). La bottega è il sito
   completo («Model 2», area riservata, classi nelle viste, dispatcher e azioni; `avvia.sh 8091 --dev`, `src/test/pascal/bottega.livetests.pas`:
-  attese 289 verifiche, 125 in più per ogni server delle basi dato: `bottega.servertests.pas` rifà il giro su PostgreSQL, MariaDB e MySQL e lo confronta con SQLite; tre cartelle di migrazioni, `migrazioni`, `migrazioni-postgres`, `migrazioni-mysql`: un cambio dello schema è un file nuovo in tutte e tre); è il posto dove provare ciò che è nuovo. Lo scheletro è il punto di partenza per un sito
+  attese 293 verifiche, 126 in più per ogni server delle basi dato: `bottega.servertests.pas` rifà il giro su PostgreSQL, MariaDB e MySQL e lo confronta con SQLite; tre cartelle di migrazioni, `migrazioni`, `migrazioni-postgres`, `migrazioni-mysql`: un cambio dello schema è un file nuovo in tutte e tre); è il posto dove provare ciò che è nuovo. Lo scheletro è il punto di partenza per un sito
   nuovo (il suo README dice come usarlo fuori dal repository).
 - `tests/pagine*` pagine di prova · `tests/contesto` file del sito di prova · `tests/migrazioni` file SQL numerati di prova · `tests/attese` le risposte registrate · `tests/immagini` ·
   `tests/riferimento/tabella-modulo.txt` uscita di modulo e tabella attesa dai test.
@@ -152,9 +152,9 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
     ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (316 tests)»
     ./build.sh test -m psp           # solo i test del motore (due minuti); il giro intero ne dura cinque
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
-    ./build.sh livetest              # le prove dal vivo: server ed emporio (210 verifiche), scheletro (10), starter (5), bottega (289; 664 coi tre server delle basi): quattro righe «ALL OK (N checks)»
+    ./build.sh livetest              # le prove dal vivo: server ed emporio (210 verifiche), scheletro (10), starter (5), bottega (293; 671 coi tre server delle basi): quattro righe «ALL OK (N checks)»
     ./build.sh livetest -m pspd      # server ed emporio; una prova sola: tools/livetest.sh pspd/target/TestRunner 16 --suite TServerLiveTests.ClassesInPages
-    ./build.sh livetest -m bottega   # la bottega da sola (tools/livetest.sh examples/bottega/target/TestRunner 289+125: 125 in più per ogni `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` impostata)
+    ./build.sh livetest -m bottega   # la bottega da sola (tools/livetest.sh examples/bottega/target/TestRunner 293+126: 126 in più per ogni `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` impostata)
     ./build.sh snapshot              # le risposte di tests/attese (server.snapshots.pas): «ALL OK (207 checks)», 235 coi server delle basi e Redis; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev
     examples/emporio/avvia.sh 8090 --dev ; examples/bottega/avvia.sh 8091 --dev
@@ -185,7 +185,7 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   `logkit` (`LOGKIT_SRC`, `LOGKIT_COMMIT`), per `validator` (`VALIDATOR_SRC`, `VALIDATOR_COMMIT`) e per
   `mailkit` (`MAILKIT_SRC`, `MAILKIT_COMMIT`).
 - Ogni funzione nuova esposta alle pagine ha il suo test, e una pagina in `tests/pagine`.
-- Una verifica nuova nella prova del server o in quella della bottega cambia il conto (153 e quindi 210, 289; 125 per server in `bottega.servertests.pas`) in
+- Una verifica nuova nella prova del server o in quella della bottega cambia il conto (153 e quindi 210, 293; 126 per server in `bottega.servertests.pas`) in
   `pasbuild-plugins.properties`, `CLAUDE.md`, `doc/TECNICO.md` e `doc/en/TECHNICAL.md`.
 - Un'opzione nuova del server: nome in `KnownOptions` (`pspdmain.pas`, con la dimensione dell'array),
   `deploy/psp.ini`, `doc/TECNICO.md`; se è una bandiera senza valore anche in `FlagNames`

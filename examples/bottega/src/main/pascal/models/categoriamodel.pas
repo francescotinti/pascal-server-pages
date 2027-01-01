@@ -38,6 +38,8 @@ begin
   { i vincoli che la tabella ha su tutti e tre i server (le cartelle migrazioni*): servono alla bozza
     di --schema; a rifiutare un doppione è la base, non l'ORM }
   Into.Unique('Slug');
+  Into.NotNull('Slug');
+  Into.NotNull('Nome');
   Into.NotNull('Versione');
 end;
 

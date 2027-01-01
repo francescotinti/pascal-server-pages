@@ -9,6 +9,42 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2027-01-01 — I vincoli nello schema della bottega (migrazioni 018 e 019)
+
+Chiesto dall'utente dopo H6d («aggiungere i vincoli che mancano nelle migrazioni»; con lo stesso messaggio ha
+confermato l'attributo `driver` di `<migrations>`, chiesto la gestione dei byte non UTF-8 e un linguaggio di
+query il più possibile vicino a HQL: tappe a seguire). Codice di un agente con Opus 5.6, riletto qui.
+
+- **Che cosa c'è ora**, sulle quattro basi: sette chiavi esterne senza `on delete` (`prodotti.categoria_id`,
+  `caratteristiche.prodotto_id`, `foto.prodotto_id`, `ordini_righe.ordine_id` e `prodotto_id`, le due di
+  `prodotti_etichette`); `not null` su slug e nome delle categorie, nome, prezzo, giacenza e `in_vendita`
+  dei prodotti, nome, impronta, ruolo e attivo degli utenti, `ordini_righe.ordine_id`; `unique` su
+  `tariffe (zona, codice)`. Non `ordini.paese`: un paese può sparire e l'ordine resta.
+- **Reggono senza cambiare il sito** perché la bottega non cancella mai prodotti né ordini, toglie una
+  categoria solo se è vuota (il rifiuto c'era già) e controlla già i campi. Un prodotto può ancora stare
+  senza categoria e senza slug (NULL).
+- **Passo compilato 018** (`constraintcheck.pas`), prima del file: su una base piena mette 0 dove giacenza,
+  `in_vendita` e `attivo` sono NULL (le classi leggono già così), NULL dove un legame è 0; per il resto
+  (un padre che non c'è, un nome che manca, due tariffe uguali) ferma l'avvio dicendo quali righe, senza
+  cancellare nulla.
+- **File 019** nelle tre cartelle: SQLite rifà le tabelle (prima i padri, poi i figli: dentro una migrazione
+  il `PRAGMA foreign_keys` non si può spegnere); PostgreSQL e MySQL con `alter table`; su MySQL zona e
+  codice delle tariffe diventano `varchar(40)`.
+- **La mappatura** dichiara gli stessi vincoli (`NotNull`, `ForeignKey` nelle classi, `not-null` e
+  `foreign-key` in `context.xml`): ora la bottega mostra anche le chiavi esterne. `TRigaOrdine` ha il
+  legame `Prodotto`, mai caricato, perché la chiave si possa dire. Non si possono dire l'`unique` su due
+  colonne e la chiave delle foto (senza classe).
+- **Provato dall'agente**: base vuota e coi dati dimostrativi; una base vecchia con righe sbagliate sui
+  quattro motori (rifiutata senza toccare nulla; sistemate le righe, passa); una copia della base del browser
+  dell'utente (nessuna riga viola i vincoli; righe uguali dopo). La base vera si migrerà al prossimo avvio.
+- **Prove**: la bottega è 293 verifiche (erano 289), 126 per server (erano 125): 671 coi tre. Nelle attese
+  cambia solo `bottega/base.txt` (le righe 18 e 19 di `psp_migrations`).
+- **Giro qui**: 316 test, prove dal vivo 210, 10, 5, 671, risposte registrate 235.
+- **Non provato**: due richieste in gara (una categoria tolta mentre nasce un suo prodotto: ora rifiuta la
+  base, con un errore generico); il tempo del 019 su una base SQLite grande (copia le tabelle intere).
+- **Trovato**: su PostgreSQL e MySQL la bozza di `--schema` scrive gli interi `bigint`, le migrazioni della
+  bottega hanno `integer`: una tabella presa dalla bozza va corretta prima di legarla a una esistente.
+
 ## 2027-01-01 — H6d, D3: la bottega dichiara i suoi vincoli
 
 Terza tappa (codice di un agente con Opus 5.6, riletto qui). La mappatura della bottega ripete i vincoli che

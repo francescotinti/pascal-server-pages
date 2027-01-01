@@ -138,7 +138,7 @@ server rimanda alla sua pagina (`/nota/1` su una base nuova). Un numero che non 
 
     ./build.sh livetest -m scheletro       # ultima riga attesa: ALL OK (10 checks)
 
-Per le azioni: `./build.sh compile -m bottega` e `./build.sh livetest -m bottega` (`ALL OK (289 checks)`).
+Per le azioni: `./build.sh compile -m bottega` e `./build.sh livetest -m bottega` (`ALL OK (293 checks)`).
 
 ## Errori tipici
 

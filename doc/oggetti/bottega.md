@@ -41,7 +41,7 @@ Per MySQL e MariaDB l'indirizzo è `mysql://UTENTE@127.0.0.1:3306/bottega`.
 
 Le cartelle delle migrazioni sono tre, ognuna con lo schema intero, e il file del sito dice quale vale per
 quale server (`<migrations … driver="postgres">`; `mysql` è anche MariaDB). I numeri sono gli stessi, così i
-passi compilati (11, 12, 13 e 15) cadono allo stesso posto; un cambio dello schema è un file nuovo, con lo
+passi compilati (11, 12, 13, 15 e 18) cadono allo stesso posto; un cambio dello schema è un file nuovo, con lo
 stesso numero, in tutte e tre. Le cartelle nuove sono per basi nuove: non portano di là i dati di una base
 SQLite. Che cosa cambia rispetto a SQLite:
 
@@ -54,15 +54,38 @@ SQLite. Che cosa cambia rispetto a SQLite:
 - su MySQL `create` e `alter` si confermano da sé: un avvio interrotto a metà di un file lascia le tabelle già
   create, e si riparte da una base vuota.
 
-**Lunghezze e vincoli.** La mappatura ripete i vincoli che le migrazioni danno alle tabelle su tutti e tre i
-server, nessuno di più: nel metodo `Mapping` lo slug unico di `TCategoria` e di `TProdotto`, la versione
-`not null` di `TCategoria`, il codice unico di `TOrdine`; in `context.xml` il nome e la posta unici di
-`TUtente` (`unique="true"`) e il nome di `TEtichetta` (`not-null="true" unique="true"`). Servono a una cosa
-sola, la bozza di `--schema=bottega`: lo schema vero resta nelle migrazioni, e a rifiutare un doppione è la
-base. Le lunghezze non ci sono: i `varchar(n)` sono solo nella cartella di MySQL, che li vuole per i testi con un
-indice, e altrove quelle colonne sono `text`. Non ci sono nemmeno chiavi esterne, perché nessuna delle tre
-cartelle ne crea. La prova della bottega controlla che ogni vincolo della bozza sia nella base SQLite nata dalle
-migrazioni; un vincolo nuovo si dichiara insieme al file che lo crea nelle tre cartelle.
+**Lunghezze e vincoli.** Ciò che le tabelle rifiutano, dalla migrazione 019 (`019_vincoli.sql`, in tutte e tre le
+cartelle):
+
+| Vincolo | Dove |
+|---|---|
+| chiave esterna | `prodotti.categoria_id`; `caratteristiche.prodotto_id`; `foto.prodotto_id`; `ordini_righe.ordine_id` e `prodotto_id`; le due colonne di `prodotti_etichette` |
+| `not null` | `categorie`: `slug`, `nome`, `versione`; `prodotti`: `nome`, `prezzo`, `giacenza`, `in_vendita`; `utenti`: `nome`, `impronta`, `ruolo`, `attivo`; `ordini_righe.ordine_id`; `etichette.nome` |
+| `unique` | `categorie.slug`, `prodotti.slug`, `ordini.codice`, `utenti.nome`, `utenti.email`, `etichette.nome`; `tariffe`: zona e codice insieme |
+
+Lo slug di un prodotto resta NULL finché il prodotto non ne ha uno, e un prodotto può non avere una categoria
+(NULL). `ordini.paese` non è una chiave esterna apposta: un paese può sparire, e l'ordine resta col suo codice.
+Le chiavi esterne non hanno `on delete`: la base rifiuta di togliere una riga che altre nominano. Il sito non ci
+arriva mai: una categoria si toglie solo se è vuota (l'area lo dice), un prodotto si toglie dalla vendita, un
+ordine non si cancella.
+
+La mappatura dichiara gli stessi vincoli, per la bozza di `--schema=bottega`: nel metodo `Mapping` di `TCategoria`,
+`TProdotto` e `TOrdine` (`NotNull`, `Unique`, `ForeignKey`), in `context.xml` per `TUtente`, `TRigaOrdine`,
+`TSchedaTecnica` ed `TEtichetta` (`not-null`, `unique`, `foreign-key`). Non sono controlli in più: a rifiutare è la
+base. Due vincoli la mappatura non li sa dire, e stanno solo nelle migrazioni: l'`unique` su due colonne delle
+tariffe e la chiave esterna delle foto, che non hanno una classe. Le lunghezze non ci sono: i `varchar(n)` sono
+solo nella cartella di MySQL, che li vuole per i testi con un indice, e altrove quelle colonne sono `text`. Su
+PostgreSQL e MySQL la bozza scrive gli interi `bigint`, le migrazioni `integer`: una tabella nuova presa dalla
+bozza va corretta prima di legarla a una che c'è, perché MySQL rifiuta una chiave esterna fra due tipi diversi.
+La prova controlla che ogni vincolo della bozza sia nella base SQLite nata dalle migrazioni, e che le quattro basi
+rifiutino le stesse scritture.
+
+**Una base che ha già righe.** Prima del file 019 gira il passo compilato 018 (`constraintcheck.pas`). Riempie ciò
+che il sito leggeva già così: `giacenza`, `in_vendita` e `attivo` a NULL diventano 0, un legame a 0 diventa NULL.
+Per il resto (un numero che nell'altra tabella non c'è, un nome che manca, due tariffe uguali) ferma l'avvio e
+dice quali righe sono, senza cancellare né cambiare nulla: si sistemano a mano e si riavvia. Su SQLite il file 019
+rifà le tabelle, perché lì un vincolo non si aggiunge: chi un domani ne rifà una nominata da altre legga il
+commento in testa a quel file.
 
 Chi chiama chi: il controller chiede a un DAO di riempire un model, poi sceglie la vista; la vista legge
 il model. Un DAO è una classe Pascal qualunque (non un oggetto del sito) creata sulla sessione della base

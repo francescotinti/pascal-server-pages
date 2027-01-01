@@ -98,10 +98,14 @@ begin
   { ciò che un prodotto nuovo non ha ancora resta NULL nella riga, non un testo vuoto }
   Into.EmptyIsNull('IndirizzoScritto');
   Into.EmptyIsNull('Slug');
-  { due prodotti non hanno lo stesso slug: è un vincolo della tabella (migrazione 008), detto qui per
-    la bozza di --schema. Il legame con la categoria non è una chiave esterna in nessuna delle tre
-    cartelle delle migrazioni, e quindi non si dichiara (ForeignKey) }
+  { i vincoli della tabella (migrazioni 008 e 019), detti qui per la bozza di --schema: due prodotti
+    non hanno lo stesso slug (un prodotto appena nato non ne ha ancora: NULL), e queste quattro
+    colonne hanno sempre un valore }
   Into.Unique('Slug');
+  Into.NotNull('Nome');
+  Into.NotNull('Prezzo');
+  Into.NotNull('Giacenza');
+  Into.NotNull('InVendita');
   { non è una colonna: la riempie chi conta le vendite }
   Into.Skip('Venduti');
   Into.Formula('PrezzoAttuale', PREZZO_ORA);
@@ -109,6 +113,8 @@ begin
   Into.Formula('Sconto', SCONTO_OFFERTA);
   { il legame: la colonna categoria_id porta alla riga della categoria }
   Into.Reference('CategoriaLegata', 'CategoriaId');
+  { ed è una chiave esterna: una categoria che ha prodotti la base non la lascia togliere }
+  Into.ForeignKey('CategoriaLegata');
 end;
 
 procedure TProdottoInVendita.Mapping(Into: TPspMapping);

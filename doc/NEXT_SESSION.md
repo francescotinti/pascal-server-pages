@@ -147,7 +147,12 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   `driver` di `<migrations>`: una cartella per server; scelta mia da confermare, `DA_DECIDERE.md`). **Fatta la 2** (`migrazioni-postgres`, `migrazioni-mysql`, date vere, il
   sito corretto dove l'SQL era solo di SQLite: pagine uguali sui quattro, provate a mano). **Fatta la 3**
   (`bottega.servertests.pas`: lo stesso giro sui tre server confrontato con SQLite, 125 verifiche per server). **Il
-  piano è finito.** Trovato, da decidere: i byte non UTF-8 in una richiesta (`DA_DECIDERE.md`).
+  piano è finito.** L'attributo `driver` è confermato dall'utente (2027-01-01).
+- **Dopo H6d** (utente, 2027-01-01): **fatti i vincoli nello schema della bottega** (migrazioni 018 e 019 nelle tre
+  cartelle: chiavi esterne, `not null`, `unique` delle tariffe; la mappatura li dichiara; 293 verifiche, 126 per
+  server). Da fare: **U**, i byte non UTF-8 in una richiesta (il motore risponde 400); **Q**, il linguaggio di
+  query il più possibile vicino a HQL (confronto e piano L1–L7 in `~/.cache/psp/hql/confronto-hql.md`; L1 è nella
+  libreria, commit `9d78ff3`, non ancora nel motore).
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
 - `testclient` in un repository suo: «più avanti quando servirà» (utente, 2026-12-24).
 

@@ -60,6 +60,7 @@ type
     procedure Users;
     procedure RestApi;
     procedure RefusedHalfway;
+    procedure Constraints;
     procedure AfterARestart;
     procedure Tour(const Name, Database: string);
     procedure SameTourOn(const Server, Variable: string);
@@ -718,6 +719,23 @@ begin
   Self.Same('dopo i rifiuti: il contenuto della base con l''ordine', Replaced(Self.Contents(), ', psp_jobs [0-9]+', ''));
 end;
 
+{ I vincoli della migrazione 019, che ogni server ha scritti a suo modo: le stesse scritture rifiutate
+  per la stessa ragione, e le stesse che passano. Dopo i rifiuti del sito, perché un inserimento
+  annullato consuma un numero sui server e non su SQLite. }
+procedure TBottegaServersLiveTests.Constraints;
+var
+  Connection: TDbConnection;
+  Answers: string;
+begin
+  Connection := Self.OpenDatabase(FDatabaseAddress);
+  try
+    Answers := ConstraintAnswers(Connection);
+  finally
+    Connection.Close();
+  end;
+  Self.Fact('i vincoli: che cosa la base rifiuta, e perché', ExpectedConstraintAnswers(), Answers);
+end;
+
 { Un secondo avvio sulla stessa base: le migrazioni già applicate restano com'erano. }
 procedure TBottegaServersLiveTests.AfterARestart;
 begin
@@ -746,6 +764,7 @@ begin
   Self.Users();
   Self.RestApi();
   Self.RefusedHalfway();
+  Self.Constraints();
   Self.AfterARestart();
   FSite.Stop();
 end;

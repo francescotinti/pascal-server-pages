@@ -793,6 +793,12 @@ type
     function NewBean: TPspBean; override;
     function Wrap(Bean: TPspBean): TPspBeanObject; override;
     function Declarations: string; override;
+    function Nested: string; override;
+    function Child(Bean: TPspBean; const Name: string): TPspBean; override;
+    procedure SetChild(Bean: TPspBean; const Name: string; Value: TPspBean); override;
+    function ItemCount(Bean: TPspBean; const Name: string): Int; override;
+    function Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean; override;
+    procedure AddItem(Bean: TPspBean; const Name: string; Value: TPspBean); override;
   end;
 
 function TRigaOrdine_Object.HasMember(const Member: string): Boolean;
@@ -905,6 +911,40 @@ begin
     + 'property Quanti: Int read write;' + #10
     + 'property PrezzoCent: Int read write;' + #10
     ;
+end;
+
+function TRigaOrdine_Class.Nested: string;
+begin
+  Result := ''
+    + 'Prodotto=object:TProdotto write hidden' + #10
+    ;
+end;
+
+function TRigaOrdine_Class.Child(Bean: TPspBean; const Name: string): TPspBean;
+begin
+  Result := nil;
+  if Name = 'prodotto' then
+    Result := TRigaOrdine(Bean).Prodotto;
+end;
+
+procedure TRigaOrdine_Class.SetChild(Bean: TPspBean; const Name: string; Value: TPspBean);
+begin
+  if Name = 'prodotto' then
+    TRigaOrdine(Bean).Prodotto := TProdotto(Value);
+end;
+
+function TRigaOrdine_Class.ItemCount(Bean: TPspBean; const Name: string): Int;
+begin
+  Result := 0;
+end;
+
+function TRigaOrdine_Class.Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean;
+begin
+  Result := nil;
+end;
+
+procedure TRigaOrdine_Class.AddItem(Bean: TPspBean; const Name: string; Value: TPspBean);
+begin
 end;
 
 type

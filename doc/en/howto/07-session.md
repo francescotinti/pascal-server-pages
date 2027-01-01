@@ -134,7 +134,7 @@ a link is loaded when asked for (`Need`), not when touched.
     ./build.sh compile -m bottega
     ./build.sh livetest -m bottega
 
-Expected line "ALL OK (289 checks)": the test (`examples/bottega/src/test/pascal/bottega.livetests.pas`)
+Expected line "ALL OK (293 checks)": the test (`examples/bottega/src/test/pascal/bottega.livetests.pas`)
 saves a category with the old version and demands the refusal. By hand: `examples/bottega/avvia.sh 8091
 --dev` (the `/admin` area wants `BOTTEGA_ADMIN` and `BOTTEGA_ADMIN_PASSWORD` at the first start, as
 `avvia.sh` says), open a category's form in two windows and save in both: the second answers
