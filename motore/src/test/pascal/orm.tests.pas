@@ -2556,12 +2556,40 @@ begin
     Seen := Seen + TReparto(Rows[Index].AsObject(0)).Nome + ':' + Rows[Index].AsText(Rows[Index].IndexOf('quanti')) + '|';
   AssertEquals('Reparto 1:3|Reparto 2:1|Reparto 3:0|', Seen);
   AssertTrue(Rows[0].AsObject(0) = Warehouse.Find(1));
-  { l'oggetto legato da solo: List dà quelli, nil dove non c'è }
+  { l'oggetto legato da solo: List dà quelli. Il percorso è una inner join: chi non ha un reparto non dà una riga }
   Found := TList<TPspBean>.Create();
   Linked.CreateQuery('select a.Reparto from TArticoloLegato a where a.id >= 4 order by a.id').List(Found);
+  AssertEquals(1, Found.Count);
+  AssertTrue(Found[0] = Warehouse.Find(1));
+  { con la left join scritta la dà, e l'oggetto è nil }
+  Found := TList<TPspBean>.Create();
+  Linked.CreateQuery('select r from TArticoloLegato a left join a.Reparto r where a.id >= 4 order by a.id').List(Found);
   AssertEquals(2, Found.Count);
   AssertTrue(Found[0] = Warehouse.Find(1));
   AssertTrue(Found[1] = nil);
+  { ---- chi non ha l'oggetto legato («Senza reparto», l'articolo 5): con un percorso col punto sparisce, come in
+    HQL, anche se il percorso è solo nell'ordine o in un ramo di «or»; il legame da solo non toglie nulla ---- }
+  Found := TList<TPspBean>.Create();
+  Linked.CreateQuery('from TArticoloLegato a order by a.Reparto.Nome, a.id').List(Found);
+  Seen := '';
+  for Index := 0 to Found.Count - 1 do
+    Seen := Seen + TArticoloLegato(Found[Index]).Nome + ';';
+  AssertEquals('Pane;Latte;Burro;Chiodi;', Seen);
+  AssertEquals(1, Int(Linked.CreateQuery('from TArticoloLegato a where a.Reparto.Nome = :nome or a.Posto = 0').SetText('nome', 'Reparto 2').Count()));
+  AssertEquals(0, Int(Linked.CreateQuery('from TArticoloLegato a where a.Reparto.Nome is null').Count()));
+  AssertEquals(0, Linked.CreateQuery('update TArticoloLegato a set a.Nome = ''Perso'' where a.Reparto.Nome is null').Execute());
+  AssertEquals(2, Int(Linked.CreateQuery('from TArticoloLegato a where a.Reparto.id = 2 or a.Posto = 0').Count()));
+  { resta con la left join scritta e il suo alias }
+  AssertEquals(2, Int(Linked.CreateQuery('from TArticoloLegato a left join a.Reparto r where r.Nome = :nome or a.Posto = 0').SetText('nome', 'Reparto 2').Count()));
+  Found := TList<TPspBean>.Create();
+  Linked.CreateQuery('from TArticoloLegato a left join a.Reparto r order by r.Nome, a.id').List(Found);
+  AssertEquals(5, Found.Count);
+  { e resta coi criteri del DAO, che sono una left join }
+  Found := TList<TPspBean>.Create();
+  Linked.FindFiltered(TPspExample.Create(nil).OrderBy('Reparto.Nome'), Found);
+  AssertEquals(5, Found.Count);
+  AssertEquals(2, Int(Linked.CountFiltered(TPspExample.Create(nil)
+    .AnyOf(TPspExample.Create(nil).WhereText('Reparto.Nome', pcEqual, 'Reparto 2').WhereInteger('Posto', pcEqual, 0)))));
   { ---- più query messe insieme: di valori, e di oggetti (quelli della sessione) ---- }
   Rows := TList<TPspRow>.Create();
   Linked.CreateQuery('select a.Nome as nome from TArticoloLegato a where a.Posto >= :posto '

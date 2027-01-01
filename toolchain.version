@@ -14,7 +14,7 @@ PASBUILD_RELEASE=https://github.com/graemeg/PasBuild/releases/download/v1.12.0/p
 # basedb: i driver delle basi di dati (SQLite, PostgreSQL, MySQL e MariaDB), una libreria a sé. Si usa
 # questo commit; per lavorare su una copia locale dei sorgenti: BASEDB_SRC=/percorso/di/basedb.
 BASEDB_REPO=https://github.com/francescotinti/basedb.git
-BASEDB_COMMIT=d30e7c0486d2889b98964349173b932dcabec8e7
+BASEDB_COMMIT=89686e6c1299c00fa68c3cbb09fd0b040e72ccf4
 # migrationsdb: le migrazioni dello schema (file SQL numerati e passi in codice), una libreria a sé sopra
 # basedb. Per lavorare su una copia locale dei sorgenti: MIGRATIONSDB_SRC=/percorso/di/migrationsdb.
 MIGRATIONSDB_REPO=https://github.com/francescotinti/migrationsdb.git
@@ -22,7 +22,7 @@ MIGRATIONSDB_COMMIT=3a48a9f837a5c21570982eb2850d6943e9d63f8b
 # pasbernate: l'ORM (DAO per entità, sessione, cascata, ricerca per esempio; si ispira a Hibernate), una libreria
 # a sé sopra basedb. Per lavorare su una copia locale dei sorgenti: PASBERNATE_SRC=/percorso/di/pasbernate.
 PASBERNATE_REPO=https://github.com/francescotinti/pasbernate.git
-PASBERNATE_COMMIT=d556b40562a60bdfad4306951834fd06e0424f76
+PASBERNATE_COMMIT=2b8e9f18a9afd2e6d329579850ebd7374f68c6eb
 # authdb: l'autenticazione (parole d'ordine, codici a tempo, JWT in lettura, cliente OpenID Connect, e i
 # depositi nella base: token personali, valori monouso, secondo fattore), una libreria a sé sopra basedb. Per lavorare su una copia locale dei sorgenti: AUTHDB_SRC=/percorso/di/authdb.
 AUTHDB_REPO=https://github.com/francescotinti/authdb.git

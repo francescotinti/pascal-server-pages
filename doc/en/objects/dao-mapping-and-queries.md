@@ -168,7 +168,7 @@ as an example. If the example has the key, only the key counts.
 | `WhereInteger`, `WhereText`, `WhereFloat`, `WhereDate`, `WhereDateTime` `(Property, Compare, Value)` | one more criterion; the comparison is `pcEqual`, `pcNotEqual`, `pcLess`, `pcLessOrEqual`, `pcGreater`, `pcGreaterOrEqual`, and for texts `pcContains`, `pcStartsWith` |
 | `WhereBoolean(Property, Value)`, `WhereNull(Property)`, `WhereNotNull(Property)` | yes or no; NULL column or not |
 | `OrderBy('Nome')`, `OrderByDescending('Prezzo')` | the order; more calls, more sort keys. The key of the table always goes last, so that pages do not swap rows |
-| `'Categoria.Nome'` in place of a property | in a criterion (`WhereText('Categoria.Nome', pcEqual, 'Tè')`) or in the order (`OrderBy('Categoria.Nome')`): the property of a linked object (`Reference`). The linked table is joined with a `left join`: a row with no linked object stays in the list, and `WhereNull('Categoria.Nome')` finds it. One link only (`A.B.C` is refused), and not through a list |
+| `'Categoria.Nome'` in place of a property | in a criterion (`WhereText('Categoria.Nome', pcEqual, 'Tè')`) or in the order (`OrderBy('Categoria.Nome')`): the property of a linked object (`Reference`). The linked table is joined with a `left join`: a row with no linked object stays in the list, and `WhereNull('Categoria.Nome')` finds it (in the query language, as in HQL, the same path is an `inner join` instead). One link only (`A.B.C` is refused), and not through a list |
 | `Fetch('Categoria')` | each row found comes with its linked object (`Reference`), read in the same statement: Hibernate's "join fetch", in place of `LoadReferences` after the search. Measured on 2026-12-26 with the database on the same machine: on the first pages of a list it is 15 to 30% quicker than the two reads; on far pages (a large `offset`) it is slower, because the join is done for the skipped rows too; on a whole list the two ways are about the same. A row with no linked object keeps the property empty. With `FindFiltered` each row has an object of its own; with `Query` (the session) the rows of the same linked object receive the same object. A list (`Children`) is not read this way: `LoadChildrenOf` |
 | `AnyOf(TPspExample.Create(nil).WhereText(…).WhereText(…))` | "or": one of the criteria of the group is enough; the whole group is one more condition, in "and" with the others (`(a or b) and c`). More groups, more conditions. The group carries criteria only (through a link too) and its own `IgnoreCase`; an empty one adds nothing. Hibernate's `disjunction` |
 
@@ -304,9 +304,29 @@ section.
 
 ### Links and `join`
 
-- **A dotted path** crosses a linked object, more than one too (`p.Categoria.Nome`); `id` is the key
-  (`p.Categoria.id` does not read the table of the category). It is a **`left join`**: a product with no
-  category does not vanish from a list ordered by category.
+> **Change of behaviour, 2027-01-01: a dotted path is an `inner join`, as in HQL.** Before it was a `left join`, and a
+> product with no category stayed among the results; now it vanishes, wherever the path is written. In a query
+> already written look for these forms:
+>
+> - `p.Categoria.Nome is null`: it no longer finds who has no category (`p.Categoria is null` does);
+> - a path in a branch of an `or`, inside `not`, `<>`, `not in`, `coalesce`, `case`, or in
+>   `(:nome is null or p.Categoria.Nome = :nome)`: the row is lost even if the other branch is true;
+> - `order by p.Categoria.Nome`, even alone; `group by` and `count(*)` in a query that names a path;
+> - `select p.Categoria`, `select p.Categoria.Nome`: no row, where there was `nil` before;
+> - `left join [fetch] p.Categoria` with `p.Categoria.Nome` elsewhere: the path is a second join, and the row is lost;
+> - `update` and `delete` with a path in `set` or in `where`: those rows are not touched.
+>
+> **To keep the rows** write the join and use its alias: `from TProdotto p left join p.Categoria c where
+> c.Nome = :nome or p.Giacenza = 0 order by c.Nome`.
+
+- **A dotted path** crosses a linked object, more than one too (`p.Categoria.Nome`). It is an **`inner join`**
+  ("Implicit joins are always treated as inner joins", HQL guide 7.4.18, §3.2.7): every object crossed must be
+  there, and several paths on the same link are a single join.
+- **These make no join, and the row stays**: the key (`p.Categoria.id`), `p.Categoria is null`, `p.Categoria =
+  :categoria`, `order by p.Categoria`, `count(p.Categoria)`. They look at the column of the link, not at the table of the category.
+- **The criteria of the DAO are another matter**: `WhereText('Categoria.Nome', …)`, `OrderBy('Categoria.Nome')`, `Fetch` and
+  the search by example stay a `left join`, and keep the rows with no link. So the same path can give more rows in
+  a criterion than in a query.
 - **`join` written out**: `[inner|left|right] join p.Link alias [with|on condition]`, on a linked object, a
   list, a many-to-many; the condition can go through other links (`left join r.Articoli a with
   a.Reparto.Nome = :nome`). On a list it gives a row per item: to avoid duplicates `select distinct s from
@@ -345,7 +365,7 @@ about any class of the same database.
   joins, `group by`, `having`, parameters and other subqueries are allowed; `join fetch` is not.
   Used as a value it selects exactly one value.
 - **With its own order and limit**: `p.id in (select x.id from TProdotto x order by x.Prezzo desc limit 2)`, with
-  `offset` too. An order with no limit changes nothing, and is not written. On MySQL and MariaDB a subquery with a limit
+  `offset` too. An order with no limit is not written (but the objects its paths cross must be there). On MySQL and MariaDB a subquery with a limit
   after `in`, `all` or `any` cannot name the query around it: the error says so; on the other databases it can, and
   `exists` and `= (select … limit 1)` can everywhere.
 - **From a link of the query around it**, a list or an object: `select c.Nome, (select sum(p.Giacenza) from c.Prodotti p)
@@ -393,9 +413,10 @@ With a `select` of properties, expressions, `count(*)`, `count(alias)`, `count(d
       Query.Rows(Righe);
       … TCategoria(Righe[0].AsObject(0)).Nome, Righe[0].AsInteger(1)
 
-  They are the objects of the session, the same ones the DAOs give. **Where there is no object `AsObject` is
-  `nil`** (a product with no category): check it. If a single object is selected (`select p.CategoriaLegata
-  from TProdotto p`) `List` and `First` give it too, one per row. `group by c` groups by the object,
+  They are the objects of the session, the same ones the DAOs give. **With a `left join` that finds
+  nothing `AsObject` is `nil`** (`select p, c from TProdotto p left join p.CategoriaLegata c`, a product with no category):
+  check it. `select p.CategoriaLegata` is an `inner join` instead: who has no category gives no row. If a single object is
+  selected (`select p.CategoriaLegata from TProdotto p`) `List` and `First` give it too, one per row. `group by c` groups by the object,
   `group by 1` by the first thing selected (the position, from 1; not a count or a sum).
 - **The order**: properties, expressions, a name given with `as`, the position (`order by 2 desc`, from 1); the
   key always goes last when the query gives objects of its class. `nulls first` and `nulls last` say where the
@@ -415,6 +436,8 @@ A single statement for all the rows a condition finds, without reading them: it 
   …]`. To the right of `=` and in `where` goes all that goes in a query, subqueries on the same table
   included; not `join`, `order by`, `limit`. What changes is a property of the class or a linked object (by
   key, or `null`); not the key, not a computed property.
+- A dotted path, in `set` or in `where`, works as in a read: the rows with no linked object are not touched
+  (`delete from TProdotto p where p.Categoria.Nome is null` does not delete the products with no category).
 - The values are all read from the rows as they were before, on every database: `set a.X = a.Y, a.Y = a.X`
   exchanges them.
 - **It is a write like the others**: in a `[Transactional('read-only')]` method it is refused with the same
@@ -454,7 +477,6 @@ Compared with the guide to HQL 7.4.18 (read on 2027-01-01).
 
 | In HQL | Here |
 |---|---|
-| a dotted path is an `inner join`: a product with no category vanishes, wherever the path is written | **it is a `left join`: it stays.** The result changes with `p.Categoria.Nome is null`, with an `or`, in `select p.Categoria` and in the order. To have what HQL does: `join p.Categoria c`, and use `c` |
 | the names of classes, attributes and aliases are case-sensitive | they are not: Pascal's rules apply |
 | `setParameter`, `setParameterList` | `SetText`, `SetInteger`…; `SetIntegers`, `SetTexts` (whole numbers and texts only); `SetNull` |
 | parameters by name and by position (`?1`) | by name only |

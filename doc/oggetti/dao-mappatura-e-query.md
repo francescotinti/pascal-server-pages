@@ -168,7 +168,7 @@ non c'è un «nullo» per dirlo. Per cercare proprio lo zero o il falso si aggiu
 | `WhereInteger`, `WhereText`, `WhereFloat`, `WhereDate`, `WhereDateTime` `(Proprietà, Confronto, Valore)` | un criterio in più; il confronto è `pcEqual`, `pcNotEqual`, `pcLess`, `pcLessOrEqual`, `pcGreater`, `pcGreaterOrEqual`, e per i testi `pcContains`, `pcStartsWith` |
 | `WhereBoolean(Proprietà, Valore)`, `WhereNull(Proprietà)`, `WhereNotNull(Proprietà)` | sì o no; colonna NULL o no |
 | `OrderBy('Nome')`, `OrderByDescending('Prezzo')` | l'ordine; più chiamate, più chiavi. In fondo va sempre la chiave della tabella, perché le pagine non si scambino le righe |
-| `'Categoria.Nome'` al posto di una proprietà | in un criterio (`WhereText('Categoria.Nome', pcEqual, 'Tè')`) o nell'ordine (`OrderBy('Categoria.Nome')`): la proprietà di un oggetto legato (`Reference`). La tabella legata è unita con una `left join`: chi non ha il legato resta nell'elenco, e `WhereNull('Categoria.Nome')` lo trova. Un legame solo (`A.B.C` è rifiutato), e non attraverso una lista |
+| `'Categoria.Nome'` al posto di una proprietà | in un criterio (`WhereText('Categoria.Nome', pcEqual, 'Tè')`) o nell'ordine (`OrderBy('Categoria.Nome')`): la proprietà di un oggetto legato (`Reference`). La tabella legata è unita con una `left join`: chi non ha il legato resta nell'elenco, e `WhereNull('Categoria.Nome')` lo trova (nel linguaggio di query, come in HQL, lo stesso percorso è invece una `inner join`). Un legame solo (`A.B.C` è rifiutato), e non attraverso una lista |
 | `Fetch('Categoria')` | ogni riga trovata arriva col suo oggetto legato (`Reference`), letto nella stessa istruzione: è il «join fetch» di Hibernate, al posto di `LoadReferences` dopo la ricerca. Misurato il 2026-12-26 con la base sulla stessa macchina: nelle prime pagine di un elenco è dal 15 al 30% più rapido delle due letture; in pagine lontane (un `offset` grande) è più lento, perché l'unione si fa anche per le righe saltate; su un elenco intero i due modi si equivalgono. Chi non ha il legato resta con la proprietà vuota. Con `FindFiltered` ogni riga ha un oggetto suo; con `Query` (la sessione) le righe dello stesso legato ricevono lo stesso oggetto. Una lista (`Children`) non si legge così: `LoadChildrenOf` |
 | `AnyOf(TPspExample.Create(nil).WhereText(…).WhereText(…))` | «o»: basta che valga uno dei criteri del gruppo; il gruppo intero è una condizione in più, in «e» con le altre (`(a or b) and c`). Più gruppi, più condizioni. Il gruppo porta solo criteri (anche attraverso un legame) e il suo `IgnoreCase`; vuoto non aggiunge nulla. È la `disjunction` di Hibernate |
 
@@ -305,9 +305,29 @@ la base in uso. Chi conosce HQL può cominciare dalla tabella «In HQL e qui», 
 
 ### I legami e le `join`
 
-- **Un percorso col punto** attraversa un oggetto legato, anche più d'uno (`p.Categoria.Nome`); `id` è
-  la chiave (`p.Categoria.id` non legge la tabella della categoria). È una **`left join`**: un prodotto
-  senza categoria non sparisce da un elenco ordinato per categoria.
+> **Cambio di comportamento, 2027-01-01: un percorso col punto è una `inner join`, come in HQL.** Prima era una
+> `left join`, e un prodotto senza categoria restava fra i risultati; ora sparisce, dovunque il percorso sia scritto.
+> In una query già scritta si cercano queste forme:
+>
+> - `p.Categoria.Nome is null`: non trova più chi non ha la categoria (`p.Categoria is null` sì);
+> - un percorso in un ramo di `or`, dentro `not`, `<>`, `not in`, `coalesce`, `case`, o in
+>   `(:nome is null or p.Categoria.Nome = :nome)`: la riga si perde anche se l'altro ramo è vero;
+> - `order by p.Categoria.Nome`, anche da solo; `group by` e `count(*)` in una query che nomina un percorso;
+> - `select p.Categoria`, `select p.Categoria.Nome`: nessuna riga, dove prima c'era `nil`;
+> - `left join [fetch] p.Categoria` con `p.Categoria.Nome` altrove: il percorso è una seconda join, e la riga si perde;
+> - `update` e `delete` con un percorso in `set` o in `where`: quelle righe non si toccano.
+>
+> **Per tenere le righe** si scrive la join e si usa il suo alias: `from TProdotto p left join p.Categoria c where
+> c.Nome = :nome or p.Giacenza = 0 order by c.Nome`.
+
+- **Un percorso col punto** attraversa un oggetto legato, anche più d'uno (`p.Categoria.Nome`). È una **`inner
+  join`** («Implicit joins are always treated as inner joins», guida di HQL 7.4.18, §3.2.7): ogni oggetto
+  attraversato deve esserci, e più percorsi sullo stesso legame sono una join sola.
+- **Non fanno join, e la riga resta**: la chiave (`p.Categoria.id`), `p.Categoria is null`, `p.Categoria =
+  :categoria`, `order by p.Categoria`, `count(p.Categoria)`. Guardano la colonna del legame, non la tabella della categoria.
+- **I criteri del DAO sono un'altra cosa**: `WhereText('Categoria.Nome', …)`, `OrderBy('Categoria.Nome')`, `Fetch` e la
+  ricerca per esempio restano una `left join`, e tengono le righe senza legame. Lo stesso percorso può quindi dare più
+  righe in un criterio che in una query.
 - **`join` scritta**: `[inner|left|right] join p.Legame alias [with|on condizione]`, su un oggetto legato, una
   lista, un molti a molti; la condizione può passare per altri legami (`left join r.Articoli a with
   a.Reparto.Nome = :nome`). Su una lista dà una riga per elemento: per non avere doppioni `select distinct s
@@ -347,7 +367,7 @@ qualunque classe della stessa base.
   join, `group by`, `having`, parametri, altre sottoquery; non `join fetch`. Usata come
   valore sceglie un valore solo.
 - **Col suo ordine e il suo limite**: `p.id in (select x.id from TProdotto x order by x.Prezzo desc limit 2)`, anche
-  con `offset`. Un ordine senza limite non cambia nulla, e non viene scritto. Su MySQL e MariaDB una sottoquery con un
+  con `offset`. Un ordine senza limite non viene scritto (ma gli oggetti che i suoi percorsi attraversano devono esserci). Su MySQL e MariaDB una sottoquery con un
   limite dopo `in`, `all` o `any` non può nominare la query di fuori: l'errore lo dice; sulle altre basi sì, e `exists` e
   `= (select … limit 1)` lo possono dovunque.
 - **Da un legame della query di fuori**, una lista o un oggetto: `select c.Nome, (select sum(p.Giacenza) from c.Prodotti p)
@@ -395,9 +415,10 @@ Con `select` di proprietà, espressioni, `count(*)`, `count(alias)`, `count(dist
       Query.Rows(Righe);
       … TCategoria(Righe[0].AsObject(0)).Nome, Righe[0].AsInteger(1)
 
-  Sono gli oggetti della sessione, gli stessi dei DAO. **Dove l'oggetto non c'è `AsObject` è `nil`** (un
-  prodotto senza categoria): si controlla. Se l'oggetto scelto è uno solo (`select p.CategoriaLegata from
-  TProdotto p`) lo danno anche `List` e `First`, uno per riga. `group by c` raggruppa per l'oggetto,
+  Sono gli oggetti della sessione, gli stessi dei DAO. **Con una `left join` che non trova nulla
+  `AsObject` è `nil`** (`select p, c from TProdotto p left join p.CategoriaLegata c`, un prodotto senza categoria): si
+  controlla. `select p.CategoriaLegata` è invece una `inner join`: chi non ha la categoria non dà una riga. Se l'oggetto
+  scelto è uno solo (`select p.CategoriaLegata from TProdotto p`) lo danno anche `List` e `First`, uno per riga. `group by c` raggruppa per l'oggetto,
   `group by 1` per la prima cosa scelta (la posizione, da 1; non un conto o una somma).
 - **L'ordine**: proprietà, espressioni, un nome dato con `as`, la posizione (`order by 2 desc`, da 1); in fondo
   va sempre la chiave quando la query dà oggetti della sua classe. `nulls first` e `nulls last` dicono dove stanno le
@@ -417,6 +438,8 @@ Hibernate. `Execute` dice quante righe ha cambiato.
   [where …]`. A destra di `=` e in `where` va tutto ciò che va in una query, sottoquery sulla stessa tabella
   comprese; non `join`, `order by`, `limit`. Si cambia una proprietà della classe o un oggetto legato (per
   chiave, o `null`); non la chiave, non una proprietà calcolata.
+- Un percorso col punto, in `set` o in `where`, vale come in una lettura: le righe senza l'oggetto legato non si
+  toccano (`delete from TProdotto p where p.Categoria.Nome is null` non toglie i prodotti senza categoria).
 - I valori si leggono tutti dalle righe com'erano prima, su ogni base: `set a.X = a.Y, a.Y = a.X` li scambia.
 - **È una scrittura come le altre**: in un metodo `[Transactional('read-only')]` è rifiutata con lo stesso
   errore di `Save`; una classe di sola lettura (`ReadOnly`, `mutable="false"`) la rifiuta; le righe fuori dal
@@ -454,7 +477,6 @@ Confronto con la guida di HQL 7.4.18 (letta il 2027-01-01).
 
 | In HQL | Qui |
 |---|---|
-| un percorso col punto è una `inner join`: un prodotto senza categoria sparisce, dovunque il percorso sia scritto | **è una `left join`: resta.** Il risultato cambia con `p.Categoria.Nome is null`, con un `or`, in `select p.Categoria` e nell'ordine. Per avere ciò che fa HQL: `join p.Categoria c`, e si usa `c` |
 | i nomi di classi, attributi e alias distinguono maiuscole e minuscole | no: valgono le regole del Pascal |
 | `setParameter`, `setParameterList` | `SetText`, `SetInteger`…; `SetIntegers`, `SetTexts` (interi e testi soltanto); `SetNull` |
 | parametri per nome e per posizione (`?1`) | solo per nome |

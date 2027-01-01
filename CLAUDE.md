@@ -98,7 +98,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
 - Libreria `basedb` (driver SQLite, PostgreSQL, MySQL): commit fissato in `toolchain.version`, clonata in
   `~/.cache/psp/basedb`; per lavorarci `BASEDB_SRC=~/IdeaProjects/basedb` davanti ai comandi di build; tutta in
   inglese; suo `build.sh` con `PASBUILD`, `BLAISE` e `BASEDB_TEST_PG`, `BASEDB_TEST_MYSQL`, `BASEDB_TEST_MYSQL8`:
-  attesi 33 test (`PASBUILD=~/.cache/psp/pasbuild/bin/pasbuild`,
+  attesi 36 test (`PASBUILD=~/.cache/psp/pasbuild/bin/pasbuild`,
   `BLAISE=~/.cache/psp/blaise/src/compiler/target/blaise`). Un messaggio nuovo della libreria che una pagina può vedere va in `PspDbText` (`pspdb.pas`),
   altrimenti esce in inglese.
 - Libreria `migrationsdb` (migrazioni dello schema, sopra `basedb`; repository `francescotinti/migrationsdb`):
@@ -111,7 +111,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   sole colonne cambiate, cascata, ricerca per esempio, linguaggio di query alla HQL, `create table` dalle classi, generatore dei descrittori; sopra `basedb`; repository
   `francescotinti/pasbernate`): come le altre, commit in `toolchain.version`, clonata in `~/.cache/psp/pasbernate`,
   in inglese; per lavorarci `PASBERNATE_SRC=~/IdeaProjects/pasbernate`; suo `build.sh` con `PASBERNATE_TEST_PG`,
-  `…_MYSQL`, `…_MYSQL8`: attesi 61 test. Nel motore `psporm.pas` e `pspmapping.pas` sono lo strato sopra di lei
+  `…_MYSQL`, `…_MYSQL8`: attesi 62 test. Nel motore `psporm.pas` e `pspmapping.pas` sono lo strato sopra di lei
   (nomi `Psp…`, alias dei suoi tipi): i suoi errori portano un codice e le parti, il testo italiano è in
   `TPspOrmTexts` (`pspmapping.pas`): un messaggio nuovo della libreria va aggiunto lì (il test `EveryMessageIsInItalian` dice quali mancano). Una
   correzione all'ORM si fa nella libreria, non qui.

@@ -37,7 +37,8 @@ database: this is `[Transactional('requires-new')]`; one set aside and never res
 the end of the page, rolled back. `DB.Prepare` holds one statement at a time (a new one closes the previous one); `DB.Query` gives
 others (at most 32 open per page) on the same connection and transaction. `DB.LastId`: `last_insert_rowid()`,
 `lastval()`, `last_insert_id()`, but only after a write of this page on that connection: before that it
-gives 0 (on PostgreSQL an error), even when the connection comes from another page. Assigning to a `TPspQuery` variable a value that is not one gives an error
+gives 0 (on PostgreSQL an error), even when the connection comes from another page. Many parameters cost little (a name is
+found through a map): 5,000 values after `in`, 65 ms on SQLite and 30 ms on the servers (measured in the library, 2027-01-01). Assigning to a `TPspQuery` variable a value that is not one gives an error
 when running.
 
 **Times**: a wait of 2 seconds if the SQLite database is busy with another request; a statement is interrupted

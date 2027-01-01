@@ -9,9 +9,9 @@ Alla fine si sa cercare in tre modi: con un oggetto d'esempio e dei criteri, col
 
 Sono i Criteria con la ricerca per esempio (`Example`), l'HQL di `session.createQuery` e le *named
 query* (`@NamedQuery`, `<query>` nei file hbm). Le differenze principali: maiuscole e minuscole non contano
-nemmeno nei nomi di classi e proprietà; un percorso col punto (`p.Categoria.Nome`) è una `left join`, quindi
-chi non ha il legato non sparisce; i parametri sono solo per nome (`:nome`), e anche un testo fra apici
-scritto nella query arriva alla base come parametro. La tabella intera, «In HQL e qui», è in
+nemmeno nei nomi di classi e proprietà; i parametri sono solo per nome (`:nome`), e anche un testo fra apici
+scritto nella query arriva alla base come parametro. Come in HQL, un percorso col punto (`p.Categoria.Nome`) è una
+`inner join`: chi non ha il legato sparisce (prima del 2027-01-01 era una `left join`). La tabella intera, «In HQL e qui», è in
 [dao-mappatura-e-query.md](../oggetti/dao-mappatura-e-query.md).
 
 ## I passi
@@ -44,7 +44,8 @@ scritto nella query arriva alla base come parametro. La tabella intera, «In HQL
    (`pcEqual`, `pcLess`…), `WhereBoolean`, `WhereNull`, `WhereNotNull`, e `AnyOf` per «o». In
    `dao/schedatecnicadao.pas`: `QueryFirst(TPspExample.Create(nil).WhereText('Nome', pcEqual, Nome))`. Un
    nome `'Legame.Proprietà'` attraversa un oggetto legato, e `Fetch('CategoriaLegata')` lo porta nella
-   stessa lettura (`TProdottoDao.PerTabella` in `dao/prodottodao.pas`).
+   stessa lettura (`TProdottoDao.PerTabella` in `dao/prodottodao.pas`). Qui la tabella legata è unita con una `left
+   join`: un prodotto senza categoria resta nell'elenco. Nel linguaggio di query, il passo dopo, no.
 
 3. **Usare il linguaggio di query quando l'esempio non basta.** La forma è `[select …] from Classe [alias]
    [join …] [where …] [group by …] [having …] [order by …]`. `CreateQuery` è del DAO (la classe è la sua)
@@ -72,6 +73,10 @@ scritto nella query arriva alla base come parametro. La tabella intera, «In HQL
 
    Un valore che non c'è è `SetNull('nome')`. Nelle condizioni ci sono anche `case`, `ilike`, `||` e le funzioni
    sui testi, sui numeri e sulle date: l'elenco è nel documento citato sopra.
+
+   **Un percorso col punto toglie le righe senza legame**, anche se è solo nell'`order by` o in un ramo di un
+   `or`. Per tenerle si scrive la join e si usa il suo alias: `from TProdotto p left join p.CategoriaLegata c
+   order by c.Nome`. `p.CategoriaLegata.id` e `p.CategoriaLegata is null` non tolgono nulla.
 
 4. **Portare i legati nella stessa lettura: `join fetch`.** Su un oggetto legato è una lettura sola; su una
    lista la lista arriva con una seconda lettura, una per tutti gli oggetti trovati.

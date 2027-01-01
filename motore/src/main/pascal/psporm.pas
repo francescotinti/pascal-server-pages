@@ -160,6 +160,9 @@ type
     di classi e proprietà, non di tabelle e colonne.
       Prodotti.CreateQuery('from TProdotto p where p.Categoria.Nome = :nome order by p.Prezzo')
         .SetText('nome', 'Giardino').SetMax(20).List(Trovati);
+    Un percorso col punto è una inner join, come in HQL: un prodotto senza categoria sparisce, anche se il
+    percorso è solo nell'ordine. Per tenerlo: left join p.Categoria c, e poi c.Nome. I criteri di
+    TPspExample sono invece una left join.
     I valori entrano solo come parametri (:nome); un testo fra apici dentro la query è ammesso ed
     è legato come parametro anche lui. Gli oggetti letti sono seguiti dalla sessione. }
   TPspEntityQuery = class

@@ -65,7 +65,7 @@ Segni: **c'è** · **in parte** · **manca** · **non serve** (è di Java, o lo 
 | | Parametri | **in parte**: per nome; non per posizione (scelta) |
 | | Pagine | **c'è**: `SetFirst`, `SetMax`, `Count` |
 | | Scorrere e trasmettere i risultati | **manca** |
-| 17. HQL | `select`, `join`, `where`, `group by`, `having`, `order by`, `limit`, aggregati, parametri lista | **c'è** (guida di HQL 7.4.18). Resta la differenza più importante: un percorso col punto qui è una `left join`, in HQL una `inner join` |
+| 17. HQL | `select`, `join`, `where`, `group by`, `having`, `order by`, `limit`, aggregati, parametri lista | **c'è** (guida di HQL 7.4.18). Un percorso col punto è una `inner join`, come in HQL (dal 2027-01-01); nei criteri del DAO è una `left join` |
 | | Funzioni | **c'è** per quelle comuni (2027-01-01): testi, numeri, `cast`, parti di una data, data e ora di adesso; non le finestre (`over`), `listagg`, le aritmetiche sulle date |
 | | sottoquery, `exists` | **c'è** nelle condizioni (`in`, `exists`, un valore, `all`, `any`, `some`, `every`; anche correlate, e con `order by` e `limit`) e fra i valori di `select`; non nel `from` né in `order by` |
 | | `member of`, `elements()` | **c'è** (`member of`, `in elements()`, `exists elements()`, `all` e `any`, `max(elements())`; oggetti confrontati per chiave) |

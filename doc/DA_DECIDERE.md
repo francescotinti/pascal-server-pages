@@ -196,9 +196,11 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
   in SQLite non vale).
 - **Linguaggio di query verso HQL** (L1–L5, 2027-01-01, chiesto dall'utente; confronto e piano in
   `~/.cache/psp/hql/confronto-hql.md`). Scelte dell'assistente, da confermare:
-  - **il percorso col punto resta una `left join`** (in HQL è `inner`: con `is null` e con `or` il risultato è
-    diverso; `select b.Author` tiene i libri senza autore, come nil). Cambiarlo toglierebbe righe in silenzio alle
-    query già scritte: sarebbe una tappa a sé, con le query dei siti rilette;
+  - **i criteri del DAO restano `left join`** (`WhereText('Categoria.Nome', …)`, `OrderBy`, ricerca per esempio),
+    mentre nel linguaggio di query il percorso col punto è dal 2027-01-01 una `inner join` come in HQL (deciso
+    dall'utente). Lo stesso percorso dà quindi risultati diversi secondo come lo si scrive; in Hibernate anche i
+    criteri usano la join interna. Uniformarli è una tappa nella libreria, con l'elenco dell'area della bottega da
+    rivedere (ordina per categoria, e i prodotti senza categoria devono restare);
   - `/` fra due interi è intera su tutte le basi (HQL fa come la base); `like` resta come la base, con `ilike`;
     senza `nulls first/last` l'ordine dei NULL è quello della base;
   - dopo un `update` o `delete` in blocco la sessione dimentica gli oggetti di quella tabella (Hibernate li
@@ -209,9 +211,17 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
   Fuori, da decidere se farle: tabelle derivate e CTE (L6, grande), funzioni finestra (L7); `insert … select`;
   i nomi delle enumerazioni nel testo. Non conviene: `select new`, `full join`, `lateral`, i parametri `?`.
   Un oggetto vale la sua chiave; un parametro confrontato con un oggetto è la chiave (scelte di A2).
-- **Liste lunghe come parametro** (2027-01-01): su SQLite 1 000 valori costano 0,3 s e 5 000 circa 30 s, perché
-  `basedb` cerca ogni parametro per nome (`ParamIndex`: dedotto dal codice e dai tempi, non da un profilo). La
-  correzione è in `basedb`: da decidere.
+- **Un prodotto senza categoria nella bottega** (trovato il 2027-01-01, letto nel codice e non provato): compare in
+  `/admin/prodotti` ma la sua scheda non si apre, perché `TProdottoDao.Da` usa `join fetch` (interna) e
+  `PerAmministrazione` dà `nil`: l'area non può ridargli una categoria. Manca da `/listino` e da
+  `/api/prodotti`, ma `Quanti()` lo conta. Rimedio proposto: `left join fetch` per l'area; per il negozio
+  decidere se mostrarlo o non contarlo.
+- **Prova instabile: `HealthAndStatus`** (visto una volta il 2027-01-01): `FreePort` di `testclient` apre e chiude
+  una porta, e due chiamate di seguito possono dare la stessa: la prova la chiede per `--status-port` e subito
+  dopo il sito ne prende una sua. Rimedio proposto: tenere da parte le porte già date in quel programma. Non
+  corretto.
+- **SQLite, `:Name` e `:name`** (trovato il 2027-01-01 in `basedb`): nella stessa istruzione sono due parametri, e
+  il secondo resta NULL senza errore; sui server sono uno solo. Non corretto.
 - **Non misurato dopo L1–L5**: la velocità delle pagine della bottega; un insieme (`union`) si traduce due volte.
 - **Pagina dell'etichetta** (H5d): `/etichetta/nome` non ha pagine né ordinamenti (i prodotti arrivano
   in una lettura sola, nell'ordine dei numeri: P5), non è nella mappa del sito e

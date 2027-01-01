@@ -9,9 +9,9 @@ At the end there are three ways to search: with an example object and criteria, 
 
 They are the Criteria with query by example (`Example`), the HQL of `session.createQuery` and the named
 queries (`@NamedQuery`, `<query>` in hbm files). The main differences: letter case does not matter, not
-even in class and property names; a dotted path (`p.Categoria.Nome`) is a `left join`, so a row without
-the linked object does not disappear; parameters are by name only (`:nome`), and even a quoted text
-written in the query reaches the database as a parameter. The whole table, "In HQL and here", is in
+even in class and property names; parameters are by name only (`:nome`), and even a quoted text
+written in the query reaches the database as a parameter. As in HQL, a dotted path (`p.Categoria.Nome`) is an
+`inner join`: a row without the linked object disappears (before 2027-01-01 it was a `left join`). The whole table, "In HQL and here", is in
 [dao-mapping-and-queries.md](../objects/dao-mapping-and-queries.md).
 
 ## The steps
@@ -44,7 +44,8 @@ written in the query reaches the database as a parameter. The whole table, "In H
    comparison (`pcEqual`, `pcLess`…), `WhereBoolean`, `WhereNull`, `WhereNotNull`, and `AnyOf` for "or". In
    `dao/schedatecnicadao.pas`: `QueryFirst(TPspExample.Create(nil).WhereText('Nome', pcEqual, Nome))`. A
    name `'Link.Property'` goes through a linked object, and `Fetch('CategoriaLegata')` brings it in the
-   same read (`TProdottoDao.PerTabella` in `dao/prodottodao.pas`).
+   same read (`TProdottoDao.PerTabella` in `dao/prodottodao.pas`). Here the linked table is joined with a `left
+   join`: a product with no category stays in the list. In the query language, the next step, it does not.
 
 3. **Use the query language when the example is not enough.** The form is `[select …] from Class [alias]
    [join …] [where …] [group by …] [having …] [order by …]`. `CreateQuery` belongs to the DAO (the class is
@@ -72,6 +73,10 @@ written in the query reaches the database as a parameter. The whole table, "In H
 
    A value that is not there is `SetNull('nome')`. Conditions also have `case`, `ilike`, `||` and the functions
    on texts, numbers and dates: the list is in the document named above.
+
+   **A dotted path drops the rows without the link**, even if it is only in the `order by` or in a branch of an
+   `or`. To keep them write the join and use its alias: `from TProdotto p left join p.CategoriaLegata c
+   order by c.Nome`. `p.CategoriaLegata.id` and `p.CategoriaLegata is null` drop nothing.
 
 4. **Bring the linked objects in the same read: `join fetch`.** On a linked object it is a single read; on
    a list the list arrives with a second read, one for all the objects found.

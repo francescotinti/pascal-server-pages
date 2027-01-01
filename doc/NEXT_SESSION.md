@@ -156,7 +156,9 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
   liste come parametro e piccola sintassi (L1), `case` e funzioni (L2), oggetti nella `select` e più classi (L3),
   `update` e `delete` (L4), insiemi, tuple e sottoquery complete (L5); nel motore e nella bottega. Restano, da
   decidere dall'utente (`DA_DECIDERE.md`): il percorso col punto come `inner join`, L6 (tabelle derivate, CTE),
-  L7 (funzioni finestra), le liste lunghe in `basedb`, il cookie non UTF-8.
+  L7 (funzioni finestra), il cookie non UTF-8. **Fatti dopo** (utente, 2027-01-01): le liste lunghe in `basedb`
+  (una mappa dei nomi: 5 000 valori da 29,5 s a 65 ms su SQLite) e il percorso col punto come `inner join` nel
+  linguaggio di query; i criteri del DAO restano `left join`, da decidere se uniformarli.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
 - `testclient` in un repository suo: «più avanti quando servirà» (utente, 2026-12-24).
 

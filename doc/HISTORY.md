@@ -9,6 +9,34 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2027-01-01 — Il percorso col punto è una inner join; le liste lunghe in basedb
+
+Due richieste dell'utente dopo L1–L5. Codice di agenti con Opus 5.6; i test delle due librerie rifatti qui.
+
+- **Liste lunghe** (`basedb` `89686e6`, 36 test, erano 33). L'ipotesi su `ParamIndex` era giusta ma incompleta:
+  sui server c'erano due ricerche lineari per nome (una anche nella traduzione del testo); su SQLite ogni
+  ricerca richiedeva i nomi a `sqlite3_bind_parameter_name`, che ripercorre la sua lista dall'inizio: costo
+  cubico. Ora ogni driver tiene una mappa dal nome al numero. Una lista di 5 000 valori attraverso l'ORM: SQLite
+  da 29,5 s a 65 ms, i tre server da 0,7 s a circa 30 ms; con 3 parametri i tempi non peggiorano (SQLite con la
+  cache da 1,94 a 0,91 µs a istruzione). Misure dell'agente, a sezioni con l'orologio. Resta di SQLite la
+  preparazione di un testo con migliaia di nomi (24 ms a 5 000). Trovato e non toccato: su SQLite `:Name` e
+  `:name` nella stessa istruzione sono due parametri, e il secondo resta NULL senza errore.
+- **Percorso col punto** (`pasbernate` `2b8e9f1`, 62 test, erano 61): nel linguaggio di query
+  `p.Categoria.Nome` è ora una join implicita, cioè una `inner join`, come in HQL (guida 7.4.18, §3.2.7:
+  «Implicit joins are always treated as inner joins»). Le righe senza l'oggetto legato spariscono, anche se il
+  percorso è solo nell'ordine o in un ramo di un `or`; `select b.Author` non dà più nil; in `update` e
+  `delete` le righe senza legame non si toccano. Non fanno join, e la riga resta: `b.Author.id`, `b.Author is
+  null`, `b.Author = :a` (la guida non lo dice: è ciò che fanno i sorgenti di Hibernate, letti e non eseguiti).
+  Per tenere le righe: `left join b.Author a`, e `a.Name`. Diciotto attese dei test della libreria sono
+  cambiate, elencate nel resoconto dell'agente.
+- **I criteri del DAO restano `left join`** (`WhereText('Categoria.Nome', …)`, `OrderBy`, ricerca per
+  esempio): scelta mia, non chiesta all'utente prima di far partire il lavoro (nota del side agent): l'elenco
+  dell'area della bottega ordina per categoria e perderebbe i prodotti senza categoria. In Hibernate anche i
+  criteri usano la join interna. Da decidere (`DA_DECIDERE.md`).
+- **Nel motore** (QM3): i due commit nuovi in `toolchain.version`; ogni query dei siti riletta: nella bottega le due col percorso (`perIndirizzo`, l'ordine per categoria del listino) hanno già `join fetch`, che era interna anche prima, quindi nessuna pagina cambia; negli altri siti non ci sono query dell'ORM. Nei test del motore è cambiata una sola attesa (`select a.Reparto`: una riga, non due con nil); verifiche nuove per la riga che sparisce e per quella che resta (`a.Reparto.id`, `left join`, criteri del DAO). Una lista di 2 000 numeri su SQLite attraverso il motore: 11 ms la prima volta, 1–2 ms le successive (un `Count`).
+- **Trovato nella bottega, c'era già** (letto nel codice, non provato, non corretto): un prodotto senza categoria compare in `/admin/prodotti`, ma la sua scheda non si apre (`PerAmministrazione` usa `join fetch`, interna), e il totale del listino lo conta senza mostrarlo. In `DA_DECIDERE.md`.
+- **Giro qui**: 325 test; prove dal vivo 214, 10, 5, 683; risposte registrate 235, `tests/attese` invariato. Al primo giro la prova del server è fallita in `HealthAndStatus` («--status-port fra 1 e 65535, e non la porta del sito»): `FreePort` aveva dato la stessa porta due volte di seguito, alla porta di stato e al sito; rilanciata è passata. È una prova instabile, non la modifica (in `DA_DECIDERE.md`).
+
 ## 2027-01-01 — Il linguaggio di query verso HQL (L1–L5)
 
 Chiesto dall'utente: «rendere il più possibile il linguaggio di query simile a Hibernate». Prima il confronto
