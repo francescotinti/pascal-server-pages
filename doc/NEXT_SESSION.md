@@ -151,9 +151,12 @@ Connect), REST, migrazioni. Dell'elenco approvato dall'utente restano, ognuno da
 - **Dopo H6d** (utente, 2027-01-01): **fatti i vincoli nello schema della bottega** (migrazioni 018 e 019 nelle tre
   cartelle: chiavi esterne, `not null`, `unique` delle tariffe; la mappatura li dichiara; 293 verifiche, 126 per
   server). **Fatta U**: una richiesta con testo non UTF-8 o col carattere zero riceve 400 dal motore (`psputf8.pas`;
-  323 test, 214 e 683 verifiche). Da fare: **Q**, il linguaggio di
-  query il più possibile vicino a HQL (confronto e piano L1–L7 in `~/.cache/psp/hql/confronto-hql.md`; L1 è nella
-  libreria, commit `9d78ff3`, non ancora nel motore).
+  323 test, 214 e 683 verifiche). **Fatta Q fino a L5**: il
+  linguaggio di query verso HQL (confronto con la guida 7.4.18 e piano L1–L7 in `~/.cache/psp/hql/confronto-hql.md`):
+  liste come parametro e piccola sintassi (L1), `case` e funzioni (L2), oggetti nella `select` e più classi (L3),
+  `update` e `delete` (L4), insiemi, tuple e sottoquery complete (L5); nel motore e nella bottega. Restano, da
+  decidere dall'utente (`DA_DECIDERE.md`): il percorso col punto come `inner join`, L6 (tabelle derivate, CTE),
+  L7 (funzioni finestra), le liste lunghe in `basedb`, il cookie non UTF-8.
 - Argon2id; OpenAPI dal generatore; passkey; lingue (`doc/ROADMAP.md`). Per scegliere: `doc/CONFRONTO.md`.
 - `testclient` in un repository suo: «più avanti quando servirà» (utente, 2026-12-24).
 

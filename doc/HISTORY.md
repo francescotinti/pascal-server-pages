@@ -9,6 +9,51 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2027-01-01 — Il linguaggio di query verso HQL (L1–L5)
+
+Chiesto dall'utente: «rendere il più possibile il linguaggio di query simile a Hibernate». Prima il confronto
+punto per punto con la guida di HQL 7.4.18 (letta dalla rete il 2027-01-01; 150 voci: 37 c'erano, 88 mancavano),
+in `~/.cache/psp/hql/confronto-hql.md`, col piano L1–L7; poi cinque tappe nella libreria e due nel motore.
+Codice di agenti con Opus 5.6; i test della libreria rifatti qui a ogni tappa sulle quattro basi.
+
+- **L1** (`pasbernate` `9d78ff3`, 42 test): lista come parametro (`in :ids`, `SetIntegers`, `SetTexts`),
+  `SetNull`; `on` come `with`; un Boolean come condizione, `is [not] true/false`; commenti; alias senza
+  `as`; `select` in fondo; `+x`, `%`, `||`; `like … escape`, `ilike`; `nulls first/last`; `order by` per
+  posizione; `limit` e `offset` nel testo. Corretto: `join fetch` di un oggetto con una condizione lasciava
+  vuoto un legame che c'è (ora è rifiutata).
+- **L2** (`b5dee72`, 46): `case`, `nullif`, `ifnull`, le funzioni su testi, numeri e date, `cast`,
+  `extract`, `local date` e le altre (dall'orologio del programma); le funzioni sono una tabella
+  (`pasbernate.functions`). Corretto: lo stesso valore in `select` e `group by` diventava due parametri, e
+  PostgreSQL e MySQL 8 rifiutavano. **`/` fra due interi è intera su tutte le basi** (MariaDB e MySQL davano
+  1,5 per 3/2).
+- **L3** (`daef646`, 49): oggetti nella `select` (`Row.AsObject`, seguiti dalla sessione), `select b.Author`,
+  più classi nel `from`, `cross join`, `join TClasse x on …`, `right join`, `group by`, `order by` e
+  `count(distinct)` su un oggetto, `Count` per le query di oggetti. Corretto: `Need` riempiva una lista più
+  volte quando una join dava lo stesso oggetto su più righe.
+- **L4** (`879de16`, 55): `update`, `update versioned`, `delete` con `Execute`; i valori si leggono dalle
+  righe com'erano, su ogni base; in una transazione la sessione scrive prima e dopo dimentica gli oggetti della
+  tabella. Corretto: una `left join` molti a molti con condizione dava una riga in più. **Ora rifiutata**:
+  `select distinct a … order by` qualcosa che ha più valori per oggetto (`List` dava più righe di `Count`).
+- **L5** (`d556b40`, 61): `union`, `intersect`, `except`; `order by` e `limit` in una sottoquery;
+  `max(elements(…))`, `all`/`any(elements(…))`; `from a.Books b` in una sottoquery; tuple; `is distinct
+  from`; la condizione di una join attraverso un altro legame; `group by` per posizione; `fetch first`.
+- **Nel motore** (QM1, QM2): `TPspEntityQuery` ha `SetIntegers`, `SetTexts`, `SetNull`, `Execute` (rifiutata
+  in sola lettura come `Save`); una query con nome può essere un `update` o un `delete`; i testi italiani dei
+  messaggi nuovi, e un test che pretende un testo italiano per ogni codice della libreria.
+- **Nella bottega**: `ConQuestiNumeri` usa una lista come parametro; le giacenze che scendono,
+  `RiscriviIndirizzi`, `TCategoriaDao.Togli` e la pulizia degli errori sono ora nel linguaggio di query. Resta
+  SQL scritto `PiuVenduti` (il linguaggio non confronta una data con ora con una data), registro e foto (senza
+  entità). Le pagine non cambiano.
+- **Scostamenti da HQL rimasti, scelte mie da confermare** (`DA_DECIDERE.md`): il percorso col punto resta una
+  `left join` (in HQL è `inner`); i nomi non distinguono le maiuscole; fuori `select new`, `full join`,
+  `insert`, tabelle derivate e CTE (L6), funzioni finestra (L7), `intersect all` ed `except all`.
+- **Da sapere**: una lista lunga costa cara su SQLite (1 000 valori 0,3 s, 5 000 circa 30 s) perché `basedb`
+  cerca ogni parametro per nome: la correzione sarebbe in `basedb`. In un `update` MySQL e MariaDB contano le
+  righe cambiate, non quelle trovate.
+- **Giro qui**: 325 test, prove dal vivo 214, 10, 5, 683, risposte registrate 235, `tests/attese` invariato.
+- **Non provato**: la velocità dopo le tappe (nessuna misura); due ordini insieme sull'ultimo pezzo con la
+  giacenza scritta nel linguaggio di query; il lavoro di pulizia degli errori della bottega in una prova dal vivo.
+
 ## 2027-01-01 — I byte non UTF-8 in una richiesta: 400 dal motore
 
 Deciso dall'utente («la gestione dei byte non UTF-8»). Codice di un agente con Opus 5.6, riletto qui.

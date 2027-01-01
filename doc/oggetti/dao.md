@@ -220,7 +220,8 @@ Da sapere:
   sessione segue: dieci prodotti della stessa categoria ricevono lo stesso oggetto `TCategoria`, lo
   stesso che darebbe `Categorie.Find`. Su oggetti staccati resta una copia per ciascuno.
 - **L'SQL scritto a mano non passa dalla sessione**: dopo un'istruzione scritta che cambia una riga
-  seguita, `Refresh` o `Evict`.
+  seguita, `Refresh` o `Evict`. Un `update` o un `delete` del linguaggio di query invece fa dimenticare da
+  solo gli oggetti di quella tabella (`dao-mappatura-e-query.md`).
 - I due modi convivono: `Get`, `Load`, `FindFiltered`, `Save`, `Update` non toccano la sessione.
 
 **Scrivere ciò che cambia.** Di ogni oggetto seguito la sessione ricorda com'era quando l'ha letto. Si

@@ -194,13 +194,25 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
 - **Confronto e bozza** (H6b, H6c): non misurato quanto costa la lettura a vuoto per tabella a ogni avvio con
   centinaia di classi. Non provato: una chiave che manca in una tabella che c'è (`add column … primary key`
   in SQLite non vale).
-- **Linguaggio di query** (H5), ciò che resta aperto: fuori finché un sito non le chiede le sottoquery nel `from`
-  (A3). Scelte mie in A2, da confermare: un oggetto vale la sua chiave solo con `=`, `<>`, `in`, `is null` e come
-  valore di una sottoquery; `select p.Categoria` resta rifiutata (in HQL dà l'oggetto); niente
-  `max(elements(…))` né `indices()`; un parametro confrontato con un oggetto è la chiave, non l'oggetto. Una
-  query scritta nel codice si rilegge a ogni chiamata (quanto costa non è misurato). Le sottoquery non sono
-  misurate con più connessioni insieme, oltre le 6 000 righe, con la base su un'altra macchina. Non ci sono
-  scritture in blocco, `select new`, più classi dopo `from`.
+- **Linguaggio di query verso HQL** (L1–L5, 2027-01-01, chiesto dall'utente; confronto e piano in
+  `~/.cache/psp/hql/confronto-hql.md`). Scelte dell'assistente, da confermare:
+  - **il percorso col punto resta una `left join`** (in HQL è `inner`: con `is null` e con `or` il risultato è
+    diverso; `select b.Author` tiene i libri senza autore, come nil). Cambiarlo toglierebbe righe in silenzio alle
+    query già scritte: sarebbe una tappa a sé, con le query dei siti rilette;
+  - `/` fra due interi è intera su tutte le basi (HQL fa come la base); `like` resta come la base, con `ilike`;
+    senza `nulls first/last` l'ordine dei NULL è quello della base;
+  - dopo un `update` o `delete` in blocco la sessione dimentica gli oggetti di quella tabella (Hibernate li
+    lascia com'erano); fuori da una transazione, con cambi non scritti, è un errore;
+  - una query con nome può essere un `update` o un `delete`;
+  - `SetMax` e `SetFirst` vincono su `limit` e `offset` scritti nel testo; `intersect` accanto a `union` vuole
+    le parentesi.
+  Fuori, da decidere se farle: tabelle derivate e CTE (L6, grande), funzioni finestra (L7); `insert … select`;
+  i nomi delle enumerazioni nel testo. Non conviene: `select new`, `full join`, `lateral`, i parametri `?`.
+  Un oggetto vale la sua chiave; un parametro confrontato con un oggetto è la chiave (scelte di A2).
+- **Liste lunghe come parametro** (2027-01-01): su SQLite 1 000 valori costano 0,3 s e 5 000 circa 30 s, perché
+  `basedb` cerca ogni parametro per nome (`ParamIndex`: dedotto dal codice e dai tempi, non da un profilo). La
+  correzione è in `basedb`: da decidere.
+- **Non misurato dopo L1–L5**: la velocità delle pagine della bottega; un insieme (`union`) si traduce due volte.
 - **Pagina dell'etichetta** (H5d): `/etichetta/nome` non ha pagine né ordinamenti (i prodotti arrivano
   in una lettura sola, nell'ordine dei numeri: P5), non è nella mappa del sito e
   non c'è un elenco di tutte le etichette. Nessuna pagina del sito usa `CreateQuery` da una vista:

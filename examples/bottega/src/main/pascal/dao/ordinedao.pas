@@ -90,17 +90,13 @@ begin
     Stato := soAttesaBonifico
   else
     Stato := soAllaConsegna;
-  { le giacenze scendono solo se bastano: due clienti non comprano lo stesso ultimo pezzo. Resta
-    una update scritta: «scendi se basta» è una sola istruzione, leggere e poi scrivere no }
+  { le giacenze scendono solo se bastano: due clienti non comprano lo stesso ultimo pezzo. È un
+    update del linguaggio di query, non un oggetto cambiato: «scendi se basta» è una sola
+    istruzione, leggere e poi scrivere no. Execute dice quante righe ha cambiato }
   for Indice := 0 to Carrello.Conta - 1 do
-  begin
-    Db().Prepare(BASE, 'update prodotti set giacenza = giacenza - :q where id = :id and giacenza >= :q2');
-    Db().ParamInteger('q', Carrello.Riga(Indice).Quanti);
-    Db().ParamInteger('q2', Carrello.Riga(Indice).Quanti);
-    Db().ParamInteger('id', Carrello.Riga(Indice).Id);
-    if Db().Execute() <> 1 then
+    if Session().CreateQuery('update TProdotto p set p.Giacenza = p.Giacenza - :quanti where p.id = :id and p.Giacenza >= :quanti')
+        .SetInteger('quanti', Carrello.Riga(Indice).Quanti).SetInteger('id', Carrello.Riga(Indice).Id).Execute() <> 1 then
       raise EGiacenzaFinita.Create(Carrello.Riga(Indice).Nome);
-  end;
   { l'ordine e le sue righe sono oggetti dati alla sessione (in Hibernate: persist, con la cascata
     sulla lista): la riga dell'ordine nasce subito e dà il numero, le righe e il codice si scrivono
     alla conferma della transazione }

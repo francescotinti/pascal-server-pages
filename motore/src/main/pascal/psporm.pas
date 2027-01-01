@@ -66,7 +66,8 @@ type
   TPspCount = TOrmCount;
   TPspTracked = TOrmTracked;
   { Una riga di una query che sceglie valori (select a.Nome, count(b) …): AsText(0), AsInteger(1),
-    AsFloat, AsBoolean, IsNull, IndexOf('nome dato con as'). }
+    AsFloat, AsBoolean, IsNull, IndexOf('nome dato con as'). Di una che sceglie anche oggetti
+    (select a, count(b) …): TAutore(Riga.AsObject(0)), seguito dalla sessione; nil se non c'è. }
   TPspRow = TOrmRow;
 
 const
@@ -174,6 +175,12 @@ type
     function SetTime(const Name: string; const Value: TTime): TPspEntityQuery;
     function SetDateTime(const Name: string; const Value: TDateTime): TPspEntityQuery;
     function SetInstant(const Name: string; const Value: TInstant): TPspEntityQuery;
+    { Nessun valore (NULL), di qualunque tipo: nessun confronto lo trova, «:nome is null» sì. }
+    function SetNull(const Name: string): TPspEntityQuery;
+    { Una lista di valori, solo dopo «in»: p.id in :numeri (in Hibernate: setParameterList). I valori
+      sono copiati. Con una lista vuota «in» non trova nulla e «not in» trova tutto. }
+    function SetIntegers(const Name: string; Values: TList<Int>): TPspEntityQuery;
+    function SetTexts(const Name: string; Values: TList<String>): TPspEntityQuery;
     { Le pagine: quante righe saltare, quante prenderne al più. }
     function SetFirst(Offset: Int64): TPspEntityQuery;
     function SetMax(Limit: Int64): TPspEntityQuery;
@@ -184,6 +191,14 @@ type
     { Per una query che sceglie valori (select …): le sue righe, o la prima (nil se non ce n'è). }
     procedure Rows(Into: TList<TPspRow>);
     function FirstRow: TPspRow;
+    { Esegue un «update» o un «delete» (in Hibernate: executeUpdate): quante righe ha cambiato, come
+      le conta la base (in un update MySQL e MariaDB non contano quelle che avevano già quei valori).
+        Ordini.CreateQuery('update TProdotto p set p.Giacenza = p.Giacenza - :quanti where p.id = :id')…
+      È una scrittura come le altre: in una transazione di sola lettura è rifiutata. Dentro una
+      transazione scrive prima ciò che manca (Flush); dopo, la sessione dimentica gli oggetti di
+      quella tabella. Fuori da una transazione un oggetto cambiato e non scritto è un errore, non una
+      perdita. Nessuna cascata. }
+    function Execute: Int;
   end;
 
   { Il DAO del nucleo che lavora per un TPspEntityDao. }
@@ -1197,6 +1212,24 @@ begin
   Result := Self;
 end;
 
+function TPspEntityQuery.SetNull(const Name: string): TPspEntityQuery;
+begin
+  FInner.SetNull(Name);
+  Result := Self;
+end;
+
+function TPspEntityQuery.SetIntegers(const Name: string; Values: TList<Int>): TPspEntityQuery;
+begin
+  FInner.SetIntegers(Name, Values);
+  Result := Self;
+end;
+
+function TPspEntityQuery.SetTexts(const Name: string; Values: TList<String>): TPspEntityQuery;
+begin
+  FInner.SetTexts(Name, Values);
+  Result := Self;
+end;
+
 function TPspEntityQuery.SetFirst(Offset: Int64): TPspEntityQuery;
 begin
   FInner.SetFirst(Offset);
@@ -1236,6 +1269,11 @@ end;
 function TPspEntityQuery.FirstRow: TPspRow;
 begin
   Result := FInner.FirstRow();
+end;
+
+function TPspEntityQuery.Execute: Int;
+begin
+  Result := FInner.Execute();
 end;
 
 function TPspEntityDao.CreateQuery(const Text: string): TPspEntityQuery;

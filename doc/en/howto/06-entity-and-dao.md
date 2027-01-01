@@ -107,8 +107,8 @@ when asked.
    `Result := Get(Id, Categoria);`. `Get` fills a detached object and returns false if the row is not
    there. `Crea` calls `Result := Int(Save(Nuova));` inside a `try` that catches `EPspDuplicateKey` (a
    duplicate slug): `Save` writes a new row and returns the key chosen by the database. `Aggiorna` uses
-   `Update`, which rewrites all the columns. `Delete(Key)` has no example in the bottega (there `Togli` is
-   hand-written SQL, because it removes a category only when it is empty): it is described in
+   `Update`, which rewrites all the columns. `Delete(Key)` has no example in the bottega (there `Togli` is a
+   `delete` of the query language, because it removes a category only when it is empty): it is described in
    [dao.md](../objects/dao.md).
 
 7. **Declare a linked object and a list.** `Reference` is the many-to-one, `Children` the one-to-many; both

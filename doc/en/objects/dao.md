@@ -220,7 +220,8 @@ To know:
   session follows: ten products of the same category receive the same `TCategoria` object, the one
   `Categorie.Find` would give. On detached objects each still gets its own copy.
 - **Hand-written SQL does not go through the session**: after a written statement that changes a
-  followed row, `Refresh` or `Evict`.
+  followed row, `Refresh` or `Evict`. An `update` or a `delete` of the query language instead makes the
+  session forget by itself the objects of that table (`dao-mapping-and-queries.md`).
 - The two ways live together: `Get`, `Load`, `FindFiltered`, `Save`, `Update` do not touch the session.
 
 **Writing what changes.** Of every followed object the session remembers how it was when it read it. You

@@ -108,7 +108,7 @@ la classe sta nella tabella lo dice un metodo, `Mapping`, oppure l'elemento `<en
    chiama `Result := Int(Save(Nuova));` dentro un `try` che ferma `EPspDuplicateKey` (uno slug doppio):
    `Save` scrive una riga nuova e dà la chiave scelta dalla base. `Aggiorna` usa `Update`, che riscrive
    tutte le colonne.
-   `Delete(Chiave)` non ha un esempio nella bottega (lì `Togli` è SQL scritto, perché toglie solo una
+   `Delete(Chiave)` non ha un esempio nella bottega (lì `Togli` è un `delete` del linguaggio di query, perché toglie solo una
    categoria vuota): è descritto in [dao.md](../oggetti/dao.md).
 
 7. **Dichiarare un oggetto legato e una lista.** `Reference` è il molti a uno, `Children` l'uno a molti; le

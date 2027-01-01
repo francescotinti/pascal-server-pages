@@ -11,7 +11,8 @@ They are the Criteria with query by example (`Example`), the HQL of `session.cre
 queries (`@NamedQuery`, `<query>` in hbm files). The main differences: letter case does not matter, not
 even in class and property names; a dotted path (`p.Categoria.Nome`) is a `left join`, so a row without
 the linked object does not disappear; parameters are by name only (`:nome`), and even a quoted text
-written in the query reaches the database as a parameter.
+written in the query reaches the database as a parameter. The whole table, "In HQL and here", is in
+[dao-mapping-and-queries.md](../objects/dao-mapping-and-queries.md).
 
 ## The steps
 
@@ -61,6 +62,16 @@ written in the query reaches the database as a parameter.
    `Count` counts, `List(List)` fills a list, `First` returns the first (`nil` if there is none); `SetFirst`
    and `SetMax` make the pages. The objects read are tracked by the session. `Da(False)` is a method of
    that DAO returning `'from TProdottoInVendita p join fetch p.CategoriaLegata '`.
+
+   **A list of values is a parameter**, after `in`: `SetIntegers` for numbers, `SetTexts` for texts
+   (in Hibernate: `setParameterList`). From `TProdottoDao.ConQuestiNumeri`, in the same file:
+
+   ```pascal
+     Sessione().CreateQuery(Da(False) + 'where p.id in :numeri').SetIntegers('numeri', Numeri).List(Result);
+   ```
+
+   A value that is not there is `SetNull('nome')`. Conditions also have `case`, `ilike`, `||` and the functions
+   on texts, numbers and dates: the list is in the document named above.
 
 4. **Bring the linked objects in the same read: `join fetch`.** On a linked object it is a single read; on
    a list the list arrives with a second read, one for all the objects found.
@@ -139,14 +150,61 @@ written in the query reaches the database as a parameter.
 
    In order: `exists`, `in`, a single value compared like a column, `all` (there is `any` too; `every`
    means `all`, `some` means `any`), two objects compared by key, `member of`, `elements()`. Inside, the
-   aliases of the outer queries can be named; `join fetch` and `order by` are not allowed. SQLite has no
-   `all` and `any`: there the query becomes an `exists`.
+   aliases of the outer queries can be named; `join fetch` is not allowed. `order by` and `limit` are: `a.id in (select
+   x.id from TArticoloLegato x order by x.Posto desc limit 2)` (on MySQL and MariaDB, after `in`, `all` and `any`, a
+   subquery with a limit cannot name the outer aliases). SQLite has no `all` and `any`: there the query becomes an `exists`.
 
    **What they cost** (measurements in [dao-mapping-and-queries.md](../objects/dao-mapping-and-queries.md)):
    the forms of the same question (`in`, `exists`, `= any`, a join with `distinct`) cost the same; prefer
    `is empty` and `not exists` to `size() = 0`; reading two values instead of the objects costs a fifth; a
    correlated subquery runs once for each outer row, so it wants the index on the link column and
    up-to-date statistics.
+
+8. **Change many rows without reading them: `update` and `delete`.** `Execute` runs them and says how many rows
+   it changed (in Hibernate: `executeUpdate`). From `TOrdineDao.Scrivi`
+   (`examples/bottega/src/main/pascal/dao/ordinedao.pas`): the stock goes down only if it is enough, in a single statement:
+
+   ```pascal
+       if Session().CreateQuery('update TProdotto p set p.Giacenza = p.Giacenza - :quanti where p.id = :id and p.Giacenza >= :quanti')
+           .SetInteger('quanti', Carrello.Riga(Indice).Quanti).SetInteger('id', Carrello.Riga(Indice).Id).Execute() <> 1 then
+         raise EGiacenzaFinita.Create(Carrello.Riga(Indice).Nome);
+   ```
+
+   And from `TCategoriaDao.Togli` (`dao/categoriadao.pas`), a category that goes away only if it is empty:
+
+   ```pascal
+     Result := CreateQuery('delete from TCategoria c where c.id = :id and not exists (from TProdotto p where p.CategoriaId = :id)')
+       .SetInteger('id', Id).Execute() = 1;
+   ```
+
+   There is no cascade, and the version goes up only with `update versioned`. Afterwards the session forgets
+   the objects of that table: whoever reads them again finds them as they are now. In a
+   `[Transactional('read-only')]` method the write is refused, like `Save`. A named query can be an `update` too.
+
+9. **Select objects beside values.** `select c, count(p) from TCategoria c left join c.Prodotti p group by c`
+   gives rows where `AsObject(0)` is the category, the session's one (`nil` if the link is empty), and
+   `AsInteger(1)` the count. No site has it; in the engine's tests it is in `TOrmTests.QueryLanguageOnOneBase`.
+
+10. **Put several queries together: `union`, `intersect`, `except`.** Of values (with `Rows`) or of objects of the same
+    class (with `List`); the order and the limit at the end are those of the whole, which is ordered by what the first one
+    selects. No site has them. From `motore/src/test/pascal/orm.tests.pas`, shortened:
+
+    ```pascal
+      Linked.CreateQuery('select a.Nome as nome from TArticoloLegato a where a.Posto >= :posto '
+        + 'union select r.Nome from TReparto r where r.id = 3 order by nome').SetInteger('posto', 2).Rows(Rows);
+      …
+      Linked.CreateQuery('from TArticoloLegato a where a.Posto = 3 union from TArticoloLegato a where a.Reparto.Nome = :nome order by Nome')
+        .SetText('nome', 'Reparto 1').List(Found);
+    ```
+
+11. **Compare several values together (tuples).** In parentheses, with as many values or with a subquery that selects as
+    many. From the same test (the comment says: of each department, the article with the highest place):
+
+    ```pascal
+      { di ogni reparto, l'articolo col posto più alto }
+      Linked.CreateQuery('from TArticoloLegato a where (a.RepartoId, a.Posto) in (select x.RepartoId, max(x.Posto) '
+        + 'from TArticoloLegato x where x.RepartoId > 0 group by x.RepartoId) order by a.id').List(Found);
+    ```
 
 ## Trying it
 
@@ -155,7 +213,7 @@ written in the query reaches the database as a parameter.
 
 Open `http://127.0.0.1:8091/etichetta/NAME` with the name of a tag some product carries: it is the
 `conEtichetta` query (a name never seen gives 404). `group by` and subqueries can be seen at `/admin/riepilogo` (it needs a user of the reserved area); every form is exercised by the engine's tests:
-`./build.sh test -m psp`, expected line "OK (323 tests)". The site's tests: `./build.sh livetest -m bottega`.
+`./build.sh test -m psp`, expected line "OK (325 tests)". The site's tests: `./build.sh livetest -m bottega`.
 
 ## Typical errors
 
@@ -163,6 +221,11 @@ Open `http://127.0.0.1:8091/etichetta/NAME` with the name of a tag some product 
   gives the column of the text: «query, colonna 30: la classe TArticoloLegato non ha una proprietà «Colore»».
 - «query, colonna 32: una sottoquery usata come valore sceglie un valore solo («select x from …»)»: after
   `in` or a comparison the subquery selects one value, not two.
+- «query, colonna 29: «except all» non c'è: SQLite non lo ha»: of the three only `union` has `all`.
+- «query, colonna 55: 2 valori confrontati con 3»: the two sides of a comparison between tuples have the same length.
+- «con «select distinct» l'ordine è una proprietà degli oggetti scelti, o di uno a cui sono legati»: ordering by a property of a
+  list has no single meaning; write `group by` with `order by min(…)`.
+- «la query è un «update» o un «delete»: si esegue con Execute»: `List`, `Rows` and `Count` are for reads.
 - A named query that does not hold together stops the startup, giving its name. In the site file a
   "less than" is written `&lt;`.
 - A class with computed properties (`Formula`) wants the parameter values before the read:

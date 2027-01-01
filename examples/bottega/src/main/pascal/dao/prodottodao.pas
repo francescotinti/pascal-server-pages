@@ -3,9 +3,9 @@
   TProdotto (ogni prodotto) e TProdottoInVendita (ciò che il negozio mostra: un filtro fisso). Il
   prezzo in vigore oggi è una proprietà calcolata della classe; la categoria arriva con ogni
   prodotto (join fetch). Anche le scritture: un prodotto nuovo è un oggetto dato alla sessione
-  (Persist), uno cambiato è un oggetto seguito che Flush scrive, le sole colonne cambiate. Restano
-  SQL scritto il conto delle vendite degli ultimi trenta giorni, che parte dalle righe degli
-  ordini, e la riscrittura degli indirizzi di una categoria (una update per molte righe). }
+  (Persist), uno cambiato è un oggetto seguito che Flush scrive, le sole colonne cambiate; gli
+  indirizzi di una categoria li riscrive un update del linguaggio di query (una istruzione per
+  molte righe). Resta SQL scritto il conto delle vendite degli ultimi trenta giorni. }
 unit prodottodao;
 
 interface
@@ -126,22 +126,12 @@ begin
 end;
 
 function TProdottoDao.ConQuestiNumeri(Numeri: TList<Int>): TList<TPspBean>;
-var
-  Indice: Int;
-  Elencati: string;
 begin
   Result := TList<TPspBean>.Create();
+  { senza numeri non c'è nulla da chiedere alla base }
   if Numeri.Count = 0 then
     Exit;
-  { i numeri vengono dalla base, e nella query sono valori come gli altri }
-  Elencati := '';
-  for Indice := 0 to Numeri.Count - 1 do
-  begin
-    if Indice > 0 then
-      Elencati := Elencati + ', ';
-    Elencati := Elencati + IntToStr(Numeri[Indice]);
-  end;
-  Sessione().CreateQuery(Da(False) + 'where p.id in (' + Elencati + ')').List(Result);
+  Sessione().CreateQuery(Da(False) + 'where p.id in :numeri').SetIntegers('numeri', Numeri).List(Result);
 end;
 
 procedure TProdottoDao.ConNumeri(Numeri: TList<Int>; Elenco: TElenco);
@@ -205,7 +195,9 @@ var
   Prodotto: TProdotto;
 begin
   { le vendite si contano dalle righe degli ordini con l'SQL, una categoria alla volta, e danno
-    solo i numeri dei prodotti: Posto dice a quale elenco va ognuno }
+    solo i numeri dei prodotti: Posto dice a quale elenco va ognuno. Non è nel linguaggio di query
+    perché lì «creato», data con ora, non si confronta con una data: con la mezzanotte al suo posto
+    SQLite, che confronta testi, perderebbe l'ordine dimostrativo (creato senza l'ora) l'ultimo giorno }
   Numeri := TList<Int>.Create();
   Venduti := TList<Int>.Create();
   Posto := TList<Int>.Create();
@@ -313,23 +305,17 @@ end;
 
 procedure TProdottoDao.RiscriviIndirizzi(CategoriaId: Int);
 var
-  SlugCategoria: string;
+  Categoria: TPspRow;
 begin
-  Db().Prepare(BASE, 'select slug from categorie where id = :c');
-  Db().ParamInteger('c', CategoriaId);
-  if Db().EOF() then
+  { lo slug com'è ora nella riga, non quello di un oggetto già letto }
+  Categoria := Sessione().CreateQuery('select c.Slug from TCategoria c where c.id = :categoria').SetInteger('categoria', CategoriaId).FirstRow();
+  if Categoria = nil then
     Exit;
-  SlugCategoria := Db().Field('slug');
-  { l'indirizzo si compone con replace, che c'è su ogni server: in «cucina/*» l'asterisco (che uno
-    slug non ha mai) diventa lo slug del prodotto. Su MySQL e MariaDB l'operatore || è un «o», e
-    scriverebbe 1 senza dare errore. Niente testi fissi nell'istruzione: anche questi sono parametri }
-  Db().Prepare(BASE, 'update prodotti set indirizzo = replace(:pattern, :mark, slug) where categoria_id = :id and slug is not null');
-  Db().ParamText('pattern', SlugCategoria + '/*');
-  Db().ParamText('mark', '*');
-  Db().ParamInteger('id', CategoriaId);
-  Db().Execute();
-  { scritto con l'SQL, alle spalle della sessione: ciò che aveva letto non vale più }
-  Sessione().Clear();
+  { una istruzione per tutti i prodotti (in Hibernate: executeUpdate). Il segno || unisce due testi su
+    ogni server: su MySQL e MariaDB l'ORM scrive concat. Dopo, la sessione dimentica da sé i prodotti
+    che aveva letto: chi li rilegge li trova con l'indirizzo nuovo }
+  Sessione().CreateQuery('update TProdotto p set p.IndirizzoScritto = :cartella || p.Slug where p.CategoriaId = :categoria and p.Slug is not null')
+    .SetText('cartella', Categoria.AsText(0) + '/').SetInteger('categoria', CategoriaId).Execute();
 end;
 
 function TProdottoDao.Aggiorna(Id: Int; const Nome, Descrizione, Colore: string; CategoriaId, Prezzo, Giacenza, PesoG: Int; InVendita: Boolean): Boolean;

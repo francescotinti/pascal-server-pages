@@ -238,67 +238,200 @@ controllati con le classi.
 
 Per le ricerche che un esempio non sa dire c'è un linguaggio alla maniera di HQL, il linguaggio di
 Hibernate: si parla di **classi e proprietà**, non di tabelle e colonne, e l'SQL lo scrive l'ORM per
-la base in uso.
+la base in uso. Chi conosce HQL può cominciare dalla tabella «In HQL e qui», in fondo a questa sezione.
 
     Prodotti.CreateQuery('from TProdotto p where p.CategoriaLegata.Nome = :nome and p.Prezzo < :tetto order by p.Nome')
       .SetText('nome', 'Giardino').SetInteger('tetto', 5000).SetMax(20).List(Trovati);
 
-- **La forma**: `[select …] from Classe [alias] [join …] [where …] [group by …] [having …] [order by …]`.
-  La classe è quella del DAO. Le parole del linguaggio sono inglesi; maiuscole e minuscole non contano,
-  nemmeno nei nomi di classi e proprietà (in HQL contano: qui valgono le regole del Pascal).
+### La forma, i valori, la lettura
+
+- **La forma**: `[select …] from Classe [alias] [join …] [where …] [group by …] [having …] [order by …]
+  [limit …] [offset …]`; `select` può stare anche in fondo, prima di `order by`. Dal DAO la (prima)
+  classe è la sua, dalla sessione una qualsiasi. Le parole del linguaggio sono inglesi; maiuscole e
+  minuscole non contano, nemmeno nei nomi di classi e proprietà. `/* un commento */` sta dove può stare
+  uno spazio.
 - **I valori** entrano come parametri per nome (`:nome`), con `SetText`, `SetInteger`, `SetFloat`,
   `SetBoolean`, `SetDate`, `SetTime`, `SetDateTime`, `SetInstant`. Un testo fra apici o un numero
-  scritti nella query sono ammessi come in HQL, e sono legati come parametri anche loro: nell'SQL non
-  arriva mai un valore. Non ci sono i parametri a posizione (`?`).
-- **Condizioni**: `= <> != < <= > >=`, `like`, `in (…)`, `between … and …`, `is [not] null`,
-  `and`, `or`, `not`, parentesi; `+ - * /`; `lower`, `upper`, `trim`, `length`, `coalesce`.
-- **Attraverso i legami**: `p.Categoria.Nome` attraversa un oggetto legato, anche più d'uno; `id` è la
-  chiave (`p.Categoria.id` non legge la tabella della categoria). Un percorso col punto è una `left
-  join`: un prodotto senza categoria non sparisce da un elenco ordinato per categoria (in HQL sparirebbe).
-- **`join`** scritta: `[inner|left] join p.Legame alias [with condizione]`, anche su una lista e su un
-  molti a molti. Su una lista dà una riga per elemento, come in HQL: per non avere doppioni
-  `select distinct s from TSchedaTecnica s join s.Etichette e where e.Nome like 'r%'`. Senza join:
-  `s.Etichette is empty`, `is not empty`, `size(s.Etichette) >= 2`.
-- **Sottoquery**: una query fra parentesi dentro una condizione (`where`, `having`, `with`), su
-  qualunque classe della stessa base. Le sue righe: `c.id in (select p.Categoria.id from TProdotto p
-  where p.Prezzo > 5000)`, `not in`. Se ce ne sono: `exists (from TProdotto p where p.Categoria.id =
-  c.id)`, `not exists`. Un valore solo, confrontato come una colonna: `p.Prezzo = (select
-  max(x.Prezzo) from TProdotto x where x.Categoria.id = p.Categoria.id)`. Dentro si nominano gli
-  alias delle query di fuori (un nome usato due volte è del più vicino) e valgono join, `group by`,
-  `having`, parametri, altre sottoquery; non `join fetch` né `order by`. Usata come valore sceglie
-  un valore solo (`select p.id`, non `select p`); il filtro fisso della sua classe vale anche lì.
-  Tutte le righe o qualcuna: `p.Prezzo >= all (select x.Prezzo from TProdotto x)`, `:prezzo = any
-  (select …)`; `every` vale `all`, `some` vale `any`. SQLite non ha né `all` né `any`: lì la query
-  diventa una `exists` attorno alla sottoquery, con le stesse righe (anche sotto un `not` con un NULL
-  nella sottoquery, dove il risultato è «non si sa»: provato sui quattro server). Una sottoquery sta anche fra i valori di `select`: `select c.Nome, (select
-  count(*) from TProdotto p where p.Categoria.id = c.id) from TCategoria c`.
-- **Oggetti confrontati come oggetti**, cioè per chiave: `p.Categoria = c`, `p.Categoria <> c`,
-  `p.Categoria = :categoria` (il parametro è la chiave: `SetInteger`, `SetText`), `c in (select
-  p.Categoria from TProdotto p)`, `p.Categoria is null`. Vale con `=`, `<>`, `in`, `is null` e come
-  valore di una sottoquery; due oggetti di tabelle diverse sono rifiutati. `e member of p.Etichette` e
-  `e in elements(p.Etichette)` dicono che l'oggetto (o la chiave data come parametro) è uno della
-  lista, `not member of` che non lo è; `exists elements(p.Etichette)` è `p.Etichette is not empty`.
-  Un oggetto legato non è un valore di `select` (`select p.Categoria` è rifiutata: si chiede una
-  proprietà, o `join fetch`).
+  scritti nella query sono ammessi, e sono legati come parametri anche loro: nell'SQL non arriva mai
+  un valore.
+- **Una lista come parametro**, solo dopo `in`: `p.id in :numeri`, con `SetIntegers` (una
+  `TList<Int>`) o `SetTexts` (una `TList<String>`); i valori sono copiati. Con una lista vuota `in` non
+  trova nulla e `not in` trova tutto. Ogni valore è un parametro dell'istruzione, quindi ogni lunghezza è
+  un'istruzione diversa (e occupa un posto fra quelle tenute preparate): va bene per una pagina di
+  numeri; per centinaia di valori meglio una sottoquery, o la lista a pezzi (su SQLite, misurato dalla
+  libreria il 2027-01-01, 100 valori costano 1 ms, 1 000 costano 0,3 s).
+- **Nessun valore**: `SetNull('nome')`. Nessun confronto lo trova, `:nome is null` sì: è la condizione
+  facoltativa `(:nome is null or p.Nome = :nome)`.
+- **Leggere**: `List(Into)`, `First` (nil se non c'è), `Count`; per le pagine `SetFirst` e `SetMax`,
+  oppure `limit 10 offset 20` nel testo, o `offset 20 rows fetch next 10 rows only` (valgono i primi, se ci
+  sono tutti e due). `Count` non
+  guarda ordine e pagine. Gli oggetti sono seguiti dalla sessione, come quelli di `Query`.
+
+### Le condizioni e le funzioni
+
+- `= <> != < <= > >=`, `[not] in (…)`, `[not] between … and …`, `is [not] null`, `and`, `or`, `not`,
+  parentesi.
+- **`is [not] distinct from`**: come `<>` e `=`, ma NULL è un valore come gli altri e la risposta è sempre vero o
+  falso: `p.CategoriaId is distinct from :categoria` trova anche i prodotti senza categoria.
+- **Più valori insieme** (una tupla): `(p.CategoriaId, p.Prezzo) = (3, 500)`, anche con `<>`, `<`, `<=`, `>`, `>=` (decidono i
+  primi che sono diversi) e `is [not] distinct from`; `(…) in ((1, 10), (3, 40))`; con una sottoquery che ne sceglie
+  altrettanti, `(p.CategoriaId, p.Prezzo) in (select x.CategoriaId, max(x.Prezzo) from TProdotto x group by
+  x.CategoriaId)`: di ogni categoria, il prodotto più caro. Con `any` solo `=`, con `all` solo `<>`. Una tupla non
+  è un valore: non va in `select`, né davanti a `is null`.
+- **Un Boolean è una condizione da solo**: `where p.InVendita and not p.Promozione`; `is [not] true` e
+  `is [not] false` rispondono anche per una riga che non ha un valore.
+- **Testi**: `[not] like`, con `escape '!'` per cercare un `%` o un `_`; `like` guarda le maiuscole come fa la
+  base (PostgreSQL le distingue, le altre no), `ilike` non le guarda mai. `||` unisce due testi su ogni
+  base.
+- **Numeri**: `+ - * /`, `%` il resto fra interi. **Fra due interi `/` dà un intero su ogni base**, tagliando i
+  decimali: `3 / 2` è 1 anche su MySQL e MariaDB (che da soli darebbero 1,5). Per averli: `p.Prezzo / 100.0`.
+- **`case`** nelle due forme, dovunque stia un valore: `case when p.Giacenza = 0 then 'finito' else 'c''è'
+  end`, `case p.Giacenza when 0 then … else … end`.
+- **Le funzioni** (le posizioni in un testo si contano da 1; nomi e tipi si controllano prima di toccare la base):
+
+| Funzioni | Da sapere |
+|---|---|
+| `lower`, `upper`, `length`, `concat`, `substring(t, da, quanti)`, `left`, `right`, `locate(cercato, t)`, `position(cercato in t)`, `replace`, `trim([leading \| trailing \| both] ['x'] from t)`, `pad(t with 10 leading '0')`, `repeat` | su SQLite `lower` e `upper` conoscono solo le lettere senza accento |
+| `coalesce`, `ifnull`, `nullif`, `least`, `greatest` | `least` e `greatest` danno NULL se uno dei valori lo è |
+| `abs`, `sign`, `mod`, `sqrt`, `power`, `floor`, `ceiling`, `round(n [, decimali])` | mezzo si arrotonda lontano da zero |
+| `cast(x as Tipo)`, `str(x)` | `String`, `Integer`, `Double`, `Date`, `Time`, `DateTime`; verso un intero i decimali si tagliano |
+| `year`, `month`, `day`, `hour`, `minute`, `second`, `extract(year from d)` | numeri interi; di un istante, nell'ora universale |
+| `local date`, `local time`, `local datetime`, `instant`, `current_date`… | l'orologio del programma, mandato come valore: lo stesso momento per tutta la query, su ogni base |
+| `size(s.Etichette)` | quanti elementi ha una lista |
+
+  Una data e una data con ora non si confrontano fra loro: si dà il parametro dello stesso tipo, o
+  `cast(o.Creato as Date)`. Dove le basi danno ancora risultati diversi (una divisione per zero, un testo
+  che non è un numero in `cast`…) lo dice il README della libreria.
+
+### I legami e le `join`
+
+- **Un percorso col punto** attraversa un oggetto legato, anche più d'uno (`p.Categoria.Nome`); `id` è
+  la chiave (`p.Categoria.id` non legge la tabella della categoria). È una **`left join`**: un prodotto
+  senza categoria non sparisce da un elenco ordinato per categoria.
+- **`join` scritta**: `[inner|left|right] join p.Legame alias [with|on condizione]`, su un oggetto legato, una
+  lista, un molti a molti; la condizione può passare per altri legami (`left join r.Articoli a with
+  a.Reparto.Nome = :nome`). Su una lista dà una riga per elemento: per non avere doppioni `select distinct s
+  from TSchedaTecnica s join s.Etichette e where e.Nome like 'r%'`. Con `select distinct` si ordina per ciò
+  che ogni oggetto ha una volta sola: `order by e.Nome` lì è rifiutato (una scheda ha più etichette);
+  si scrive `select s … group by s order by min(e.Nome)`. Senza join: `s.Etichette is empty`, `is not
+  empty`, `size(s.Etichette) >= 2`.
+- **Più classi senza un legame**: `from TProdotto p, TCategoria c where p.Categoria = c`, `cross join`, e
+  `join TClasse x on condizione`. Stanno nella stessa base di dati, e il filtro fisso di ognuna vale.
 - **`join fetch`**: `from TProdotto p join fetch p.CategoriaLegata` porta la categoria nella stessa
   lettura. Su una lista (`from TSchedaTecnica s left join fetch s.Voci`) la lista arriva con una seconda
   lettura, una sola per tutti gli oggetti trovati: ogni oggetto compare una volta e le pagine sono
-  intere (in HQL è una lettura sola, con l'oggetto ripetuto per ogni elemento e le pagine tagliate
-  in memoria). Vale dalla classe della query, senza `with`.
-- **Leggere**: `List(Into)`, `First` (nil se non c'è), `Count`; `SetFirst` e `SetMax` per le pagine. Gli
-  oggetti sono seguiti dalla sessione, come quelli di `Query`.
-- **Valori invece di oggetti**: con `select` di proprietà, espressioni, `count(*)`, `count(alias)`,
-  `count(distinct …)`, `sum`, `min`, `max`, `avg`, e `group by`, `having`:
+  intere. Vale per una query che dà gli oggetti della sua classe, e senza condizione: lascerebbe vuoto
+  un legame che c'è.
+- **Oggetti confrontati come oggetti**, cioè per chiave: `p.Categoria = c`, `p.Categoria = :categoria` (il
+  parametro è la chiave: `SetInteger`, `SetText`), `c in (select p.Categoria from TProdotto p)`,
+  `p.Categoria is null`; due oggetti di tabelle diverse sono rifiutati. `e member of p.Etichette` ed `e in
+  elements(p.Etichette)` dicono che l'oggetto (o la chiave data come parametro) è uno della lista;
+  `exists elements(p.Etichette)` è `p.Etichette is not empty`. `max(elements(p.Etichette))` e `min(…)` sono la chiave
+  più alta e la più bassa della lista; `:numero >= all(elements(p.Etichette))` e `any(elements(…))` confrontano con le chiavi
+  di tutti.
 
-      Righe := TList<TPspRow>.Create();
-      Categorie.CreateQuery('select c.Nome, count(p) as quanti from TCategoria c left join c.Prodotti p '
-        + 'group by c.Nome having count(p) > 0 order by quanti desc').Rows(Righe);
-      … Righe[0].AsText(0), Righe[0].AsInteger(Righe[0].IndexOf('quanti'))
+### Le sottoquery
 
-  Una riga è un `TPspRow`: `AsText`, `AsInteger`, `AsFloat`, `AsBoolean`, `IsNull`, per posizione
-  (da 0) o col nome dato con `as` (`IndexOf`). `FirstRow` dà la prima, nil se non ce n'è.
-- **Errori**: nomi e tipi si controllano in `CreateQuery`, prima di toccare la base, e l'errore dice la
-  colonna del testo: «query, colonna 30: la classe TArticolo non ha una proprietà «Colore»».
+Una query fra parentesi dentro una condizione (`where`, `having`, `with`) o fra i valori di `select`, su
+qualunque classe della stessa base.
+
+- Le sue righe: `c.id in (select p.Categoria.id from TProdotto p where p.Prezzo > 5000)`, `not in`. Se ce
+  ne sono: `exists (from TProdotto p where p.Categoria.id = c.id)`, `not exists`. Un valore solo,
+  confrontato come una colonna: `p.Prezzo = (select max(x.Prezzo) from TProdotto x where x.Categoria.id =
+  p.Categoria.id)`. Fra i valori: `select c.Nome, (select count(*) from TProdotto p where p.Categoria.id =
+  c.id) from TCategoria c`.
+- Tutte le righe o qualcuna: `p.Prezzo >= all (select x.Prezzo from TProdotto x)`, `:prezzo = any (select
+  …)`; `every` vale `all`, `some` vale `any`. SQLite non li ha: lì la query diventa una `exists` attorno alla
+  sottoquery, con le stesse righe (anche sotto un `not` con un NULL nella sottoquery: provato sui quattro server).
+- Dentro si nominano gli alias delle query di fuori (un nome usato due volte è del più vicino) e valgono
+  join, `group by`, `having`, parametri, altre sottoquery; non `join fetch`. Usata come
+  valore sceglie un valore solo.
+- **Col suo ordine e il suo limite**: `p.id in (select x.id from TProdotto x order by x.Prezzo desc limit 2)`, anche
+  con `offset`. Un ordine senza limite non cambia nulla, e non viene scritto. Su MySQL e MariaDB una sottoquery con un
+  limite dopo `in`, `all` o `any` non può nominare la query di fuori: l'errore lo dice; sulle altre basi sì, e `exists` e
+  `= (select … limit 1)` lo possono dovunque.
+- **Da un legame della query di fuori**, una lista o un oggetto: `select c.Nome, (select sum(p.Giacenza) from c.Prodotti p)
+  from TCategoria c`.
+- **Quanto costano** (misurato il 2026-12-31 su 300 e 6 000 righe, quattro basi; la tabella è in
+  `HISTORY.md` e nel README della libreria): le forme della stessa domanda (`in`, `exists`, `= any`, una join
+  con `distinct`) costano uguale, si sceglie quella che si legge meglio; `is empty` e `not exists` invece di
+  `size() = 0`; leggere due valori invece degli oggetti costa un quinto; una sottoquery correlata gira una
+  volta per ogni riga di fuori, quindi vuole l'indice sulla colonna del legame e le statistiche aggiornate
+  (`analyze` dopo un caricamento grosso: su MySQL la differenza misurata è da 2,9 secondi a 71 ms). Ogni
+  sottoquery aggiunge 10–60 µs alla query.
+
+### Più query insieme: `union`, `intersect`, `except`
+
+    Prodotti.CreateQuery('select p.Nome as nome from TProdotto p where p.Prezzo > :tetto '
+      + 'union select c.Nome from TCategoria c order by nome limit 20').SetInteger('tetto', 5000).Rows(Righe);
+
+- `union` dà ogni riga una volta, `union all` tutte, `intersect` quelle comuni, `except` quelle della prima che non sono
+  nella seconda. Scelgono tanti valori quanti la prima, ognuno dello stesso tipo (interi e numeri con decimali vanno
+  insieme), **oppure oggetti della stessa classe**: `from TProdotto p where … union from TProdotto p where …` dà gli oggetti
+  della sessione, con `List`, e `Count` li conta.
+- `order by`, `limit` e `offset` in fondo sono dell'insieme. Si ordina per ciò che sceglie la **prima** query: un nome
+  dato con `as`, una posizione, la proprietà scritta lì; per gli oggetti una loro proprietà, non attraverso un legame.
+  Una query col suo ordine o il suo limite va fra parentesi: `(from TProdotto p order by p.Prezzo limit 3) union (…)`.
+- `union` ed `except` si leggono da sinistra a destra; `intersect` accanto a loro vuole le parentesi, perché le basi non
+  lo leggono tutte allo stesso modo. `intersect all` ed `except all` sono rifiutati: SQLite non li ha.
+- Valgono anche come sottoquery; non con `join fetch` (al suo posto `Need`), né in un filtro fisso.
+- `union` tiene una volta sola i testi che la base trova uguali: su MySQL e MariaDB `'Roma'` e `'roma'`.
+
+### Valori e oggetti in `select`
+
+Con `select` di proprietà, espressioni, `count(*)`, `count(alias)`, `count(distinct …)`, `sum`, `min`, `max`,
+`avg`, e `group by`, `having`, una query dà righe di valori:
+
+    Righe := TList<TPspRow>.Create();
+    Categorie.CreateQuery('select c.Nome, count(p) as quanti from TCategoria c left join c.Prodotti p '
+      + 'group by c.Nome having count(p) > 0 order by quanti desc').Rows(Righe);
+    … Righe[0].AsText(0), Righe[0].AsInteger(Righe[0].IndexOf('quanti'))
+
+- Una riga è un `TPspRow`: `AsText`, `AsInteger`, `AsFloat`, `AsBoolean`, `IsNull`, per posizione (da 0) o col
+  nome dato con `as` (`IndexOf`). `FirstRow` dà la prima, nil se non ce n'è.
+- **Anche oggetti**, da soli o accanto ai valori: un alias o un legame.
+
+      Query := Categorie.CreateQuery('select c, count(p) from TCategoria c left join c.Prodotti p group by c');
+      Query.Rows(Righe);
+      … TCategoria(Righe[0].AsObject(0)).Nome, Righe[0].AsInteger(1)
+
+  Sono gli oggetti della sessione, gli stessi dei DAO. **Dove l'oggetto non c'è `AsObject` è `nil`** (un
+  prodotto senza categoria): si controlla. Se l'oggetto scelto è uno solo (`select p.CategoriaLegata from
+  TProdotto p`) lo danno anche `List` e `First`, uno per riga. `group by c` raggruppa per l'oggetto,
+  `group by 1` per la prima cosa scelta (la posizione, da 1; non un conto o una somma).
+- **L'ordine**: proprietà, espressioni, un nome dato con `as`, la posizione (`order by 2 desc`, da 1); in fondo
+  va sempre la chiave quando la query dà oggetti della sua classe. `nulls first` e `nulls last` dicono dove stanno le
+  righe senza valore; senza, decide la base (in fondo su PostgreSQL, in cima sulle altre).
+- `Count` vale per le query che danno oggetti, da soli o con valori accanto, non per quelle di soli valori.
+
+### Cambiare molte righe: `update` e `delete`
+
+Un'istruzione sola per tutte le righe che una condizione trova, senza leggerle: è `executeUpdate` di
+Hibernate. `Execute` dice quante righe ha cambiato.
+
+    Sessione().CreateQuery('update TProdotto p set p.Giacenza = p.Giacenza - :quanti where p.id = :id and p.Giacenza >= :quanti')
+      .SetInteger('quanti', 2).SetInteger('id', Numero).Execute()
+    Registri.CreateQuery('delete from TAppLog l where l.id <= (select max(latest.id) from TAppLog latest) - :righe')…
+
+- `update [versioned] Classe [alias] set proprietà = valore, … [where …]`, `delete [from] Classe [alias]
+  [where …]`. A destra di `=` e in `where` va tutto ciò che va in una query, sottoquery sulla stessa tabella
+  comprese; non `join`, `order by`, `limit`. Si cambia una proprietà della classe o un oggetto legato (per
+  chiave, o `null`); non la chiave, non una proprietà calcolata.
+- I valori si leggono tutti dalle righe com'erano prima, su ogni base: `set a.X = a.Y, a.Y = a.X` li scambia.
+- **È una scrittura come le altre**: in un metodo `[Transactional('read-only')]` è rifiutata con lo stesso
+  errore di `Save`; una classe di sola lettura (`ReadOnly`, `mutable="false"`) la rifiuta; le righe fuori dal
+  filtro fisso della classe non si toccano.
+- **Nessuna cascata**: non tocca righe legate né tabelle di mezzo. La versione della riga sale solo con
+  `update versioned`. `EmptyIsNull` qui non vale: `''` e `0` si scrivono così, NULL è `null` o `SetNull`.
+- **Gli oggetti già letti.** Dentro una transazione `Execute` scrive prima ciò che manca (`Flush`); dopo, la
+  sessione dimentica gli oggetti di quella tabella, di qualunque classe: chi li rilegge li trova com'è la
+  riga adesso, e quelli tenuti in una variabile restano vecchi e non si scrivono più. Fuori da una
+  transazione, se uno di quegli oggetti ha un cambiamento non scritto è un errore, non una perdita.
+- Il numero è quello che dà la base: in un `update` MySQL e MariaDB non contano le righe che avevano già quei
+  valori.
+
+### Query con un nome, errori
+
 - **Query con un nome**: una query che serve spesso si dichiara con la classe, come le *named query*
   di Hibernate, e si usa con `Dao.NamedQuery('nome')`:
 
@@ -306,25 +439,44 @@ la base in uso.
 
       <query name="conEtichetta">select s.id from TSchedaTecnica s join s.Etichette e where e.Nome = :nome</query>
 
-  Il testo si legge una volta sola e si controlla all'avvio, con le classi: una query che non sta in
-  piedi ferma il programma dicendo il suo nome, non la pagina che un giorno la userebbe. Una query
-  scritta nel codice (`CreateQuery`) si rilegge a ogni chiamata. Nel file del sito un «minore» si
-  scrive `&lt;`.
-- **Quanto costano le sottoquery** (misurato il 2026-12-31 su 300 e 6 000 righe, quattro basi; la
-  tabella è in `HISTORY.md` e nel README della libreria): le forme della stessa domanda (`in`,
-  `exists`, `= any`, una join con `distinct`) costano uguale, si sceglie quella che si legge meglio;
-  `is empty` e `not exists` invece di `size() = 0`; leggere due valori invece degli oggetti costa un
-  quinto; una sottoquery correlata gira una volta per ogni riga di fuori, quindi vuole l'indice sulla
-  colonna del legame e le statistiche aggiornate (`analyze` dopo un caricamento grosso: su MySQL la
-  differenza misurata è da 2,9 secondi a 71 ms). Ogni sottoquery aggiunge 10–60 µs alla query.
-- **Che cosa non c'è** (c'è in HQL): le sottoquery nel `from` (tabelle derivate, `lateral`) e in
-  `order by`, `order by` e `limit` dentro una sottoquery, `elements()` altrove che dopo `in` ed `exists`,
-  `indices()`; `update` e `delete` in blocco, `select new`, più
-  classi dopo `from`, query polimorfe, `right` e `full join`. Per quelle
-  resta l'SQL scritto in un DAO.
+  Il testo si controlla all'avvio, con le classi: una query che non sta in piedi ferma il programma
+  dicendo il suo nome, non la pagina che un giorno la userebbe. Nel file del sito un «minore» si
+  scrive `&lt;`. **Può essere anche un `update` o un `delete`**, che si esegue con `Execute`: vale lo stesso
+  controllo all'avvio, e non viene mai eseguita da sola.
+- **Errori**: nomi e tipi si controllano in `CreateQuery`, prima di toccare la base, e l'errore dice la
+  colonna del testo: «query, colonna 30: la classe TArticolo non ha una proprietà «Colore»».
+- Una query scritta nel codice si legge una volta sola per testo (i primi 512 testi diversi del programma
+  restano da parte): un altro motivo per non comporre i valori dentro il testo.
 
-Nella bottega: la pagina `/etichetta/nome` (i prodotti con un'etichetta) usa la query `conEtichetta`
-dichiarata in `context.xml` (`TSchedaTecnicaDao.ConEtichetta`, `TEtichettaController`).
+### In HQL e qui
+
+Confronto con la guida di HQL 7.4.18 (letta il 2027-01-01).
+
+| In HQL | Qui |
+|---|---|
+| un percorso col punto è una `inner join`: un prodotto senza categoria sparisce, dovunque il percorso sia scritto | **è una `left join`: resta.** Il risultato cambia con `p.Categoria.Nome is null`, con un `or`, in `select p.Categoria` e nell'ordine. Per avere ciò che fa HQL: `join p.Categoria c`, e si usa `c` |
+| i nomi di classi, attributi e alias distinguono maiuscole e minuscole | no: valgono le regole del Pascal |
+| `setParameter`, `setParameterList` | `SetText`, `SetInteger`…; `SetIntegers`, `SetTexts` (interi e testi soltanto); `SetNull` |
+| parametri per nome e per posizione (`?1`) | solo per nome |
+| `getResultList`, `executeUpdate` | `List` per gli oggetti, `Rows` per le righe di valori; `Execute` |
+| `/` fra interi dipende dalla base, a meno di `portable_integer_division` | intera su ogni base |
+| dopo `update` e `delete` gli oggetti in memoria restano com'erano, e ci pensa chi scrive | la sessione dimentica quelli della tabella toccata |
+| `join fetch` di una lista: una lettura sola | due letture (una per la lista di tutti gli oggetti), senza `with`; l'alias di una lista caricata così non si usa |
+| un valore di un'enumerazione si scrive col suo nome | si scrive il valore della colonna, fra apici: `o.Stato = 'spedito'` |
+| `elements()`, `indices()` | `elements()` solo dopo `in`, `exists`, `all`, `any`, e da solo dentro `max()` e `min()`; `indices()` no |
+| `union`, `intersect`, `except`, ognuno anche con `all` | `union all` sì; `intersect all` ed `except all` no; `intersect` accanto agli altri due vuole le parentesi |
+| le tuple, `(a, b) = (1, 2)`, anche confrontate con un oggetto incorporato | confrontate con altrettanti valori o con le righe di una sottoquery; gli oggetti incorporati non ci sono |
+| `fetch first 10 rows only`, anche con una percentuale o `with ties` | solo un numero di righe, `only` |
+
+**Che cosa manca**: `select new` (al suo posto `TPspRow`), `full join`, `insert` (al suo posto `Persist`),
+`intersect all` ed `except all`, le sottoquery nel `from` (tabelle derivate, `lateral`) e `with` davanti alla query (CTE), le
+funzioni finestra (`over`), le query polimorfe (la mappatura non ha l'ereditarietà). Per quelle resta l'SQL scritto in un DAO.
+
+Nella bottega: la pagina `/etichetta/nome` usa la query `conEtichetta` dichiarata in `context.xml`
+(`TSchedaTecnicaDao.ConEtichetta`, `TEtichettaController`); le giacenze che scendono con un ordine
+(`TOrdineDao.Scrivi`), gli indirizzi dei prodotti di una categoria (`TProdottoDao.RiscriviIndirizzi`), la
+categoria tolta solo se è vuota (`TCategoriaDao.Togli`) e la pulizia dei registri (`TAppLogDao.TieniLeUltime`)
+sono `update` e `delete` del linguaggio. `TProdottoDao.ConQuestiNumeri` usa una lista come parametro.
 
 ## La sessione come porta: `TPspEntitySession`
 

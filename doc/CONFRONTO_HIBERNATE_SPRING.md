@@ -57,7 +57,7 @@ Segni: **c'è** · **in parte** · **manca** · **non serve** (è di Java, o lo 
 | | A gruppi (`@BatchSize`, `SUBSELECT`) | **c'è**: `Need` legge per tutti gli oggetti della stessa ricerca |
 | | Grafi di entità, profili | **manca** |
 | 13. Batching | Scritture a gruppi verso la base | **manca** |
-| | `update`, `delete`, `insert` nel linguaggio di query | **manca**: solo `select` |
+| | `update`, `delete`, `insert` nel linguaggio di query | **in parte** (2027-01-01): `update`, anche `versioned`, e `delete`, con `Execute`; non `insert` |
 | | `StatelessSession`, scorrimento | **manca** |
 | 14. Caching | Secondo livello, cache delle query | **manca**. Si tengono solo il piano di una classe, il testo letto di una query e le istruzioni preparate |
 | 15. Interceptors and Events | Intercettori, eventi, `@PrePersist` e simili | **manca** (cercato: listener, callback, interceptor, before, after) |
@@ -65,19 +65,23 @@ Segni: **c'è** · **in parte** · **manca** · **non serve** (è di Java, o lo 
 | | Parametri | **in parte**: per nome; non per posizione (scelta) |
 | | Pagine | **c'è**: `SetFirst`, `SetMax`, `Count` |
 | | Scorrere e trasmettere i risultati | **manca** |
-| 17. HQL | `select`, `join`, `where`, `group by`, `having`, `order by`, aggregati | **c'è** |
-| | Funzioni | **in parte**: `lower`, `upper`, `trim`, `length`, `coalesce`, `size`; non date, `concat`, `substring`, `cast` |
-| | sottoquery, `exists` | **c'è** nelle condizioni (`in`, `exists`, un valore, `all`, `any`, `some`, `every`; anche correlate) e fra i valori di `select`; non nel `from` né in `order by` |
-| | `member of`, `elements()` | **c'è** (`member of`, `in elements()`, `exists elements()`; oggetti confrontati per chiave) |
-| | `case` | **manca** |
-| | `right join`, `full join` | **manca** (scelta) |
+| 17. HQL | `select`, `join`, `where`, `group by`, `having`, `order by`, `limit`, aggregati, parametri lista | **c'è** (guida di HQL 7.4.18). Resta la differenza più importante: un percorso col punto qui è una `left join`, in HQL una `inner join` |
+| | Funzioni | **c'è** per quelle comuni (2027-01-01): testi, numeri, `cast`, parti di una data, data e ora di adesso; non le finestre (`over`), `listagg`, le aritmetiche sulle date |
+| | sottoquery, `exists` | **c'è** nelle condizioni (`in`, `exists`, un valore, `all`, `any`, `some`, `every`; anche correlate, e con `order by` e `limit`) e fra i valori di `select`; non nel `from` né in `order by` |
+| | `member of`, `elements()` | **c'è** (`member of`, `in elements()`, `exists elements()`, `all` e `any`, `max(elements())`; oggetti confrontati per chiave) |
+| | `case` | **c'è**, nelle due forme |
+| | Oggetti fra i valori di `select` | **c'è** (`AsObject`); `select new` **manca** |
+| | `union`, `intersect`, `except` | **c'è** (2027-01-01), di valori e di oggetti di una classe; non `intersect all` né `except all` |
+| | Tuple, `is distinct from` | **c'è** (2027-01-01): confronti con altrettanti valori o con una sottoquery |
+| | Tabelle derivate, `lateral`, `with` (CTE) | **manca** |
+| | `right join`, `full join`, `cross join`, più classi nel `from` | **in parte**: non `full join` |
 | | Polimorfismo | **manca** (non c'è ereditarietà) |
 | 18–20. Criteria | Query costruite dal codice | **in parte**: `TPspExample` (esempio più condizioni, `AnyOf`, ordine, `Fetch`, `CountBy`, `SumOf`); non un albero di espressioni |
 | 21. Native SQL | SQL scritto che torna oggetti | **in parte**: `TPspDao` e `Query`/`Search` del DAO; non con più entità per riga |
 | 22–23. Spatial, Vector | | **manca** |
 | 24. Multitenancy | | **manca** |
 | 25. Envers | Storia delle modifiche | **manca** |
-| 27. Portability | Dialetti, tipi, funzioni | **in parte**: tre dialetti per lo schema e le istruzioni; le funzioni sono le cinque sopra |
+| 27. Portability | Dialetti, tipi, funzioni | **in parte**: tre dialetti per lo schema e le istruzioni; le funzioni del linguaggio di query sono scritte per ognuno |
 | 28. Statistics | Conti di ciò che la sessione fa | **manca** (il server conta richieste e tempi, non le query) |
 | 10, 26, 29, 30 | JNDI, CDI, strumenti di build, assistente | **non serve** |
 
@@ -179,7 +183,8 @@ In ordine di quanto chi viene da Spring e Hibernate lo cerca per primo (lettura 
 4. **Enumerazioni e convertitori** dei valori: oggi uno stato è un testo o un numero nudo.
    **Approvato** il 2026-12-30 (tappe C0–C3, `ROADMAP.md`).
 5. **Oggetti incorporati** (un indirizzo dentro un ordine).
-6. **`update` e `delete` nel linguaggio di query**, e le scritture a gruppi.
+6. ~~**`update` e `delete` nel linguaggio di query**~~: fatto (2027-01-01). Restano le scritture a gruppi verso la
+   base (batching) e `insert` nel linguaggio.
 7. **Eventi dell'ORM** (prima e dopo salvataggio): la base per la storia delle modifiche.
 8. ~~Un punto di partenza vuoto~~: fatto (tappa V). Resta che il sito nuovo vuole il repository accanto,
    per il generatore e gli strumenti.

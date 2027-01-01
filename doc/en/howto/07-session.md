@@ -126,8 +126,9 @@ a link is loaded when asked for (`Need`), not when touched.
    into the property is ignored.
 
 7. **Tell the session after hand-written SQL.** It does not go through it. After a written statement that
-   changes tracked rows: `Refresh`, `Evict`, or `Clear()`, as `TProdottoDao.RiscriviIndirizzi` does
-   (`Sessione().Clear();`).
+   changes tracked rows: `Refresh`, `Evict`, or `Clear()`. With an `update` of the query
+   language there is no need: the session forgets by itself the objects of that table
+   (`TProdottoDao.RiscriviIndirizzi`, [08-queries.md](08-queries.md)).
 
 ## Trying it
 

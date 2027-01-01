@@ -238,68 +238,200 @@ with the classes.
 
 For the searches an example cannot express there is a language in the manner of HQL, Hibernate's
 language: it speaks of **classes and properties**, not tables and columns, and the ORM writes the SQL
-for the database in use.
+for the database in use. Whoever knows HQL can start from the table "In HQL and here", at the end of this
+section.
 
     Prodotti.CreateQuery('from TProdotto p where p.CategoriaLegata.Nome = :nome and p.Prezzo < :tetto order by p.Nome')
       .SetText('nome', 'Giardino').SetInteger('tetto', 5000).SetMax(20).List(Trovati);
 
-- **The form**: `[select …] from Class [alias] [join …] [where …] [group by …] [having …] [order by …]`.
-  The class is that of the DAO. The words of the language are English; case does not matter, not even
-  in the names of classes and properties (in HQL it does: here Pascal's rules apply).
+### The form, the values, the reading
+
+- **The form**: `[select …] from Class [alias] [join …] [where …] [group by …] [having …] [order by …]
+  [limit …] [offset …]`; `select` can also be at the end, before `order by`. From the DAO the (first)
+  class is its own, from the session any class. The words of the language are English; case does not
+  matter, not even in the names of classes and properties. `/* a comment */` can be wherever a space can.
 - **Values** enter as named parameters (`:nome`), with `SetText`, `SetInteger`, `SetFloat`,
   `SetBoolean`, `SetDate`, `SetTime`, `SetDateTime`, `SetInstant`. A quoted text or a number written
-  in the query is accepted as in HQL, and is bound as a parameter too: a value never reaches the SQL.
-  There are no positional parameters (`?`).
-- **Conditions**: `= <> != < <= > >=`, `like`, `in (…)`, `between … and …`, `is [not] null`,
-  `and`, `or`, `not`, parentheses; `+ - * /`; `lower`, `upper`, `trim`, `length`, `coalesce`.
-- **Through the links**: `p.Categoria.Nome` crosses a linked object, more than one too; `id` is the
-  key (`p.Categoria.id` does not read the table of the category). A dotted path is a `left join`: a
-  product with no category does not vanish from a list ordered by category (in HQL it would).
-- **`join`** written out: `[inner|left] join p.Link alias [with condition]`, also on a list and on a
-  many-to-many. On a list it gives a row per item, as in HQL: to avoid duplicates
-  `select distinct s from TSchedaTecnica s join s.Etichette e where e.Nome like 'r%'`. Without a join:
-  `s.Etichette is empty`, `is not empty`, `size(s.Etichette) >= 2`.
-- **Subqueries**: a query between parentheses inside a condition (`where`, `having`, `with`), about
-  any class of the same database. Its rows: `c.id in (select p.Categoria.id from TProdotto p where
-  p.Prezzo > 5000)`, `not in`. Whether there are any: `exists (from TProdotto p where p.Categoria.id
-  = c.id)`, `not exists`. One value, compared like a column: `p.Prezzo = (select max(x.Prezzo) from
-  TProdotto x where x.Categoria.id = p.Categoria.id)`. Inside, the aliases of the queries around it
-  can be named (a name used twice belongs to the nearest), and joins, `group by`, `having`,
-  parameters and other subqueries are allowed; `join fetch` and `order by` are not. Used as a value
-  it selects exactly one value (`select p.id`, not `select p`); the fixed filter of its class applies
-  there too.
-  Every row or some row: `p.Prezzo >= all (select x.Prezzo from TProdotto x)`, `:prezzo = any
-  (select …)`; `every` is `all`, `some` is `any`. SQLite has neither `all` nor `any`: there the
-  query becomes an `exists` around the subquery, with the same rows (also under a `not` with a NULL
-  in the subquery, where the result is unknown: tested on the four databases). A subquery is also a value of `select`: `select c.Nome, (select
-  count(*) from TProdotto p where p.Categoria.id = c.id) from TCategoria c`.
-- **Objects compared as objects**, that is by key: `p.Categoria = c`, `p.Categoria <> c`,
-  `p.Categoria = :categoria` (the parameter is the key: `SetInteger`, `SetText`), `c in (select
-  p.Categoria from TProdotto p)`, `p.Categoria is null`. It holds with `=`, `<>`, `in`, `is null` and
-  as the value of a subquery; two objects of different tables are refused. `e member of p.Etichette`
-  and `e in elements(p.Etichette)` say that the object (or the key given as a parameter) is one of
-  the list, `not member of` that it is not; `exists elements(p.Etichette)` is `p.Etichette is not
-  empty`. A linked object is not a value of `select` (`select p.Categoria` is refused: ask for a
-  property, or use `join fetch`).
+  in the query is accepted, and is bound as a parameter too: a value never reaches the SQL.
+- **A list as a parameter**, only after `in`: `p.id in :numeri`, with `SetIntegers` (a `TList<Int>`) or
+  `SetTexts` (a `TList<String>`); the values are copied. With an empty list `in` finds nothing and
+  `not in` finds everything. Each value is a parameter of the statement, so every length is another
+  statement (and takes a place among those kept prepared): fine for a page of numbers; for hundreds of
+  values better a subquery, or the list in pieces (on SQLite, measured by the library on 2027-01-01, 100
+  values cost 1 ms, 1,000 cost 0.3 s).
+- **No value**: `SetNull('nome')`. No comparison finds it, `:nome is null` does: it is the optional
+  condition `(:nome is null or p.Nome = :nome)`.
+- **Reading**: `List(Into)`, `First` (nil if none), `Count`; for pages `SetFirst` and `SetMax`, or
+  `limit 10 offset 20` in the text, or `offset 20 rows fetch next 10 rows only` (the former win, if both are there). `Count` ignores order and
+  pages. The objects are followed by the session, like those of `Query`.
+
+### Conditions and functions
+
+- `= <> != < <= > >=`, `[not] in (…)`, `[not] between … and …`, `is [not] null`, `and`, `or`, `not`,
+  parentheses.
+- **`is [not] distinct from`**: like `<>` and `=`, but NULL is a value like the others and the answer is always true
+  or false: `p.CategoriaId is distinct from :categoria` finds the products with no category too.
+- **Several values together** (a tuple): `(p.CategoriaId, p.Prezzo) = (3, 500)`, also with `<>`, `<`, `<=`, `>`, `>=` (the
+  first that differ decide) and `is [not] distinct from`; `(…) in ((1, 10), (3, 40))`; with a subquery that selects
+  as many, `(p.CategoriaId, p.Prezzo) in (select x.CategoriaId, max(x.Prezzo) from TProdotto x group by
+  x.CategoriaId)`: the dearest product of each category. With `any` only `=`, with `all` only `<>`. A tuple is not
+  a value: it does not go in `select`, nor before `is null`.
+- **A Boolean is a condition by itself**: `where p.InVendita and not p.Promozione`; `is [not] true` and
+  `is [not] false` answer for a row with no value too.
+- **Texts**: `[not] like`, with `escape '!'` to look for a `%` or a `_`; `like` looks at letter case as the
+  database does (PostgreSQL tells them apart, the others do not), `ilike` never looks at it. `||` joins two
+  texts on every database.
+- **Numbers**: `+ - * /`, `%` the remainder of whole numbers. **Between two whole numbers `/` gives a whole number
+  on every database**, cutting the decimals: `3 / 2` is 1 on MySQL and MariaDB too (which by themselves
+  would give 1.5). To have them: `p.Prezzo / 100.0`.
+- **`case`** in its two forms, wherever a value can be: `case when p.Giacenza = 0 then 'finito' else 'c''è'
+  end`, `case p.Giacenza when 0 then … else … end`.
+- **The functions** (positions in a text count from 1; names and types are checked before touching the database):
+
+| Functions | To know |
+|---|---|
+| `lower`, `upper`, `length`, `concat`, `substring(t, start, length)`, `left`, `right`, `locate(pattern, t)`, `position(pattern in t)`, `replace`, `trim([leading \| trailing \| both] ['x'] from t)`, `pad(t with 10 leading '0')`, `repeat` | on SQLite `lower` and `upper` know only the letters without an accent |
+| `coalesce`, `ifnull`, `nullif`, `least`, `greatest` | `least` and `greatest` give NULL if one of the values is |
+| `abs`, `sign`, `mod`, `sqrt`, `power`, `floor`, `ceiling`, `round(n [, places])` | a half goes away from zero |
+| `cast(x as Type)`, `str(x)` | `String`, `Integer`, `Double`, `Date`, `Time`, `DateTime`; to a whole number the decimals are cut |
+| `year`, `month`, `day`, `hour`, `minute`, `second`, `extract(year from d)` | whole numbers; of an instant, in universal time |
+| `local date`, `local time`, `local datetime`, `instant`, `current_date`… | the clock of the program, sent as a value: the same moment for the whole query, on every database |
+| `size(s.Etichette)` | how many items a list has |
+
+  A date and a date with time are not compared with each other: give a parameter of the same type, or
+  `cast(o.Creato as Date)`. Where the databases still give different results (a division by zero, a text
+  that is not a number in `cast`…) the README of the library says so.
+
+### Links and `join`
+
+- **A dotted path** crosses a linked object, more than one too (`p.Categoria.Nome`); `id` is the key
+  (`p.Categoria.id` does not read the table of the category). It is a **`left join`**: a product with no
+  category does not vanish from a list ordered by category.
+- **`join` written out**: `[inner|left|right] join p.Link alias [with|on condition]`, on a linked object, a
+  list, a many-to-many; the condition can go through other links (`left join r.Articoli a with
+  a.Reparto.Nome = :nome`). On a list it gives a row per item: to avoid duplicates `select distinct s from
+  TSchedaTecnica s join s.Etichette e where e.Nome like 'r%'`. With `select distinct` the order is by
+  what each object has only once: `order by e.Nome` is refused there (a sheet has several tags); write
+  `select s … group by s order by min(e.Nome)`. Without a join: `s.Etichette is empty`, `is not empty`,
+  `size(s.Etichette) >= 2`.
+- **Several classes with no link**: `from TProdotto p, TCategoria c where p.Categoria = c`, `cross join`, and
+  `join TClass x on condition`. They are in the same database, and the fixed filter of each one applies.
 - **`join fetch`**: `from TProdotto p join fetch p.CategoriaLegata` brings the category in the same
   read. On a list (`from TSchedaTecnica s left join fetch s.Voci`) the list arrives with a second
-  read, one for all the objects found: each object appears once and pages are whole (in HQL it is a
-  single read, with the object repeated for each item and pages cut in memory). It works from the
-  class of the query, without `with`.
-- **Reading**: `List(Into)`, `First` (nil if none), `Count`; `SetFirst` and `SetMax` for pages. The
-  objects are followed by the session, like those of `Query`.
-- **Values instead of objects**: with a `select` of properties, expressions, `count(*)`, `count(alias)`,
-  `count(distinct …)`, `sum`, `min`, `max`, `avg`, and `group by`, `having`:
+  read, one for all the objects found: each object appears once and pages are whole. It is for a
+  query that gives the objects of its class, and takes no condition: it would leave empty a link that is there.
+- **Objects compared as objects**, that is by key: `p.Categoria = c`, `p.Categoria = :categoria` (the
+  parameter is the key: `SetInteger`, `SetText`), `c in (select p.Categoria from TProdotto p)`,
+  `p.Categoria is null`; two objects of different tables are refused. `e member of p.Etichette` and `e in
+  elements(p.Etichette)` say that the object (or the key given as a parameter) is one of the list;
+  `exists elements(p.Etichette)` is `p.Etichette is not empty`. `max(elements(p.Etichette))` and `min(…)` are the highest
+  and the lowest key of the list; `:numero >= all(elements(p.Etichette))` and `any(elements(…))` compare with the keys
+  of all.
 
-      Righe := TList<TPspRow>.Create();
-      Categorie.CreateQuery('select c.Nome, count(p) as quanti from TCategoria c left join c.Prodotti p '
-        + 'group by c.Nome having count(p) > 0 order by quanti desc').Rows(Righe);
-      … Righe[0].AsText(0), Righe[0].AsInteger(Righe[0].IndexOf('quanti'))
+### Subqueries
 
-  A row is a `TPspRow`: `AsText`, `AsInteger`, `AsFloat`, `AsBoolean`, `IsNull`, by position (from
-  0) or with the name given with `as` (`IndexOf`). `FirstRow` gives the first, nil if there is none.
-- **Errors**: names and types are checked in `CreateQuery`, before touching the database, and the
-  error says the column of the text: «query, colonna 30: la classe TArticolo non ha una proprietà «Colore»».
+A query between parentheses inside a condition (`where`, `having`, `with`) or among the values of `select`,
+about any class of the same database.
+
+- Its rows: `c.id in (select p.Categoria.id from TProdotto p where p.Prezzo > 5000)`, `not in`. Whether
+  there are any: `exists (from TProdotto p where p.Categoria.id = c.id)`, `not exists`. One value, compared
+  like a column: `p.Prezzo = (select max(x.Prezzo) from TProdotto x where x.Categoria.id =
+  p.Categoria.id)`. Among the values: `select c.Nome, (select count(*) from TProdotto p where p.Categoria.id
+  = c.id) from TCategoria c`.
+- Every row or some row: `p.Prezzo >= all (select x.Prezzo from TProdotto x)`, `:prezzo = any (select …)`;
+  `every` is `all`, `some` is `any`. SQLite does not have them: there the query becomes an `exists` around the
+  subquery, with the same rows (also under a `not` with a NULL in the subquery: tested on the four databases).
+- Inside, the aliases of the queries around it can be named (a name used twice belongs to the nearest), and
+  joins, `group by`, `having`, parameters and other subqueries are allowed; `join fetch` is not.
+  Used as a value it selects exactly one value.
+- **With its own order and limit**: `p.id in (select x.id from TProdotto x order by x.Prezzo desc limit 2)`, with
+  `offset` too. An order with no limit changes nothing, and is not written. On MySQL and MariaDB a subquery with a limit
+  after `in`, `all` or `any` cannot name the query around it: the error says so; on the other databases it can, and
+  `exists` and `= (select … limit 1)` can everywhere.
+- **From a link of the query around it**, a list or an object: `select c.Nome, (select sum(p.Giacenza) from c.Prodotti p)
+  from TCategoria c`.
+- **What they cost** (measured on 2026-12-31 on 300 and 6 000 rows, four databases; the table is in
+  `HISTORY.md` and in the README of the library): the forms of the same question (`in`, `exists`, `= any`, a
+  join with `distinct`) cost the same, choose the one that reads best; `is empty` and `not exists` rather
+  than `size() = 0`; reading two values instead of the objects costs a fifth; a correlated subquery runs
+  once for each row around it, so it wants the index on the column of the link and up-to-date statistics
+  (`analyze` after a big load: on MySQL the measured difference is from 2.9 seconds to 71 ms). Each
+  subquery adds 10–60 µs to the query.
+
+### Several queries together: `union`, `intersect`, `except`
+
+    Prodotti.CreateQuery('select p.Nome as nome from TProdotto p where p.Prezzo > :tetto '
+      + 'union select c.Nome from TCategoria c order by nome limit 20').SetInteger('tetto', 5000).Rows(Righe);
+
+- `union` gives each row once, `union all` all of them, `intersect` those in common, `except` those of the first that are
+  not in the second. They select as many values as the first, each of the same type (whole numbers and numbers with
+  decimals go together), **or objects of the same class**: `from TProdotto p where … union from TProdotto p where …` gives
+  the objects of the session, with `List`, and `Count` counts them.
+- `order by`, `limit` and `offset` at the end are those of the whole. It is ordered by what the **first** query selects:
+  a name given with `as`, a position, the property written there; for objects one of their own properties, not through a
+  link. A query with its own order or limit goes between parentheses: `(from TProdotto p order by p.Prezzo limit 3) union (…)`.
+- `union` and `except` are read from left to right; `intersect` next to them wants parentheses, because the databases
+  do not all read it in the same way. `intersect all` and `except all` are refused: SQLite does not have them.
+- They work as subqueries too; not with `join fetch` (`Need` in its place), nor in a fixed filter.
+- `union` keeps as one the texts the database finds equal: on MySQL and MariaDB `'Roma'` and `'roma'`.
+
+### Values and objects in `select`
+
+With a `select` of properties, expressions, `count(*)`, `count(alias)`, `count(distinct …)`, `sum`, `min`,
+`max`, `avg`, and `group by`, `having`, a query gives rows of values:
+
+    Righe := TList<TPspRow>.Create();
+    Categorie.CreateQuery('select c.Nome, count(p) as quanti from TCategoria c left join c.Prodotti p '
+      + 'group by c.Nome having count(p) > 0 order by quanti desc').Rows(Righe);
+    … Righe[0].AsText(0), Righe[0].AsInteger(Righe[0].IndexOf('quanti'))
+
+- A row is a `TPspRow`: `AsText`, `AsInteger`, `AsFloat`, `AsBoolean`, `IsNull`, by position (from 0) or with
+  the name given with `as` (`IndexOf`). `FirstRow` gives the first, nil if there is none.
+- **Objects too**, alone or beside the values: an alias or a link.
+
+      Query := Categorie.CreateQuery('select c, count(p) from TCategoria c left join c.Prodotti p group by c');
+      Query.Rows(Righe);
+      … TCategoria(Righe[0].AsObject(0)).Nome, Righe[0].AsInteger(1)
+
+  They are the objects of the session, the same ones the DAOs give. **Where there is no object `AsObject` is
+  `nil`** (a product with no category): check it. If a single object is selected (`select p.CategoriaLegata
+  from TProdotto p`) `List` and `First` give it too, one per row. `group by c` groups by the object,
+  `group by 1` by the first thing selected (the position, from 1; not a count or a sum).
+- **The order**: properties, expressions, a name given with `as`, the position (`order by 2 desc`, from 1); the
+  key always goes last when the query gives objects of its class. `nulls first` and `nulls last` say where the
+  rows with no value go; without them the database decides (last on PostgreSQL, first on the others).
+- `Count` is for the queries that give objects, alone or with values beside them, not for those of values only.
+
+### Changing many rows: `update` and `delete`
+
+A single statement for all the rows a condition finds, without reading them: it is Hibernate's
+`executeUpdate`. `Execute` says how many rows it changed.
+
+    Sessione().CreateQuery('update TProdotto p set p.Giacenza = p.Giacenza - :quanti where p.id = :id and p.Giacenza >= :quanti')
+      .SetInteger('quanti', 2).SetInteger('id', Numero).Execute()
+    Registri.CreateQuery('delete from TAppLog l where l.id <= (select max(latest.id) from TAppLog latest) - :righe')…
+
+- `update [versioned] Class [alias] set property = value, … [where …]`, `delete [from] Class [alias] [where
+  …]`. To the right of `=` and in `where` goes all that goes in a query, subqueries on the same table
+  included; not `join`, `order by`, `limit`. What changes is a property of the class or a linked object (by
+  key, or `null`); not the key, not a computed property.
+- The values are all read from the rows as they were before, on every database: `set a.X = a.Y, a.Y = a.X`
+  exchanges them.
+- **It is a write like the others**: in a `[Transactional('read-only')]` method it is refused with the same
+  error as `Save`; a read-only class (`ReadOnly`, `mutable="false"`) refuses it; the rows outside the fixed
+  filter of the class are not touched.
+- **No cascade**: it touches neither linked rows nor middle tables. The version of the row goes up only with
+  `update versioned`. `EmptyIsNull` does not apply here: `''` and `0` are written as they are, NULL is `null` or
+  `SetNull`.
+- **The objects already read.** In a transaction `Execute` first writes what is pending (`Flush`); afterwards
+  the session forgets the objects of that table, of whatever class: whoever reads them again finds them as
+  the row is now, and those held in a variable stay old and are not written any more. Outside a transaction,
+  if one of those objects has a change not yet written it is an error, not a loss.
+- The number is the one the database gives: in an `update` MySQL and MariaDB do not count the rows that
+  already had those values.
+
+### Named queries, errors
+
 - **Named queries**: a query that is needed often is declared with the class, like Hibernate's named
   queries, and used with `Dao.NamedQuery('name')`:
 
@@ -307,24 +439,45 @@ for the database in use.
 
       <query name="conEtichetta">select s.id from TSchedaTecnica s join s.Etichette e where e.Nome = :nome</query>
 
-  The text is read once and checked at startup, with the classes: a query that does not hold stops
-  the program saying its name, not the page that would one day use it. A query written in the code
-  (`CreateQuery`) is read again at every call. In the site file a "less than" is written `&lt;`.
-- **What subqueries cost** (measured on 2026-12-31 on 300 and 6 000 rows, four databases; the table
-  is in `HISTORY.md` and in the README of the library): the forms of the same question (`in`,
-  `exists`, `= any`, a join with `distinct`) cost the same, choose the one that reads best;
-  `is empty` and `not exists` rather than `size() = 0`; reading two values instead of the objects
-  costs a fifth; a correlated subquery runs once for each row around it, so it wants the index on
-  the column of the link and up-to-date statistics (`analyze` after a big load: on MySQL the
-  measured difference is from 2.9 seconds to 71 ms). Each subquery adds 10–60 µs to the query.
-- **What is not there** (HQL has it): subqueries in `from` (derived tables, `lateral`) and in
-  `order by`, `order by` and `limit` inside a subquery, `elements()` elsewhere than after `in` and
-  `exists`, `indices()`; bulk `update` and `delete`, `select new`, several
-  classes after `from`, polymorphic queries, `right` and `full join`. For
-  those there is still SQL written in a DAO.
+  The text is checked at startup, with the classes: a query that does not hold stops the program saying
+  its name, not the page that would one day use it. In the site file a "less than" is written `&lt;`.
+  **It can also be an `update` or a `delete`**, run with `Execute`: the same check at startup applies, and it
+  is never run by itself.
+- **Errors**: names and types are checked in `CreateQuery`, before touching the database, and the
+  error says the column of the text: «query, colonna 30: la classe TArticolo non ha una proprietà «Colore»».
+- A query written in the code is read once per text (the first 512 different texts of the program are kept):
+  another reason not to compose values into the text.
 
-In the bottega: the page `/etichetta/name` (the products with a tag) uses the query `conEtichetta`
-declared in `context.xml` (`TSchedaTecnicaDao.ConEtichetta`, `TEtichettaController`).
+### In HQL and here
+
+Compared with the guide to HQL 7.4.18 (read on 2027-01-01).
+
+| In HQL | Here |
+|---|---|
+| a dotted path is an `inner join`: a product with no category vanishes, wherever the path is written | **it is a `left join`: it stays.** The result changes with `p.Categoria.Nome is null`, with an `or`, in `select p.Categoria` and in the order. To have what HQL does: `join p.Categoria c`, and use `c` |
+| the names of classes, attributes and aliases are case-sensitive | they are not: Pascal's rules apply |
+| `setParameter`, `setParameterList` | `SetText`, `SetInteger`…; `SetIntegers`, `SetTexts` (whole numbers and texts only); `SetNull` |
+| parameters by name and by position (`?1`) | by name only |
+| `getResultList`, `executeUpdate` | `List` for objects, `Rows` for rows of values; `Execute` |
+| `/` between whole numbers depends on the database, unless `portable_integer_division` | whole on every database |
+| after `update` and `delete` the objects in memory stay as they were, and it is up to the programmer | the session forgets those of the table touched |
+| `join fetch` of a list: a single read | two reads (one for the list of all the objects), without `with`; the alias of a list fetched this way cannot be used |
+| a value of an enumeration is written with its name | the value of the column is written, in quotes: `o.Stato = 'spedito'` |
+| `elements()`, `indices()` | `elements()` only after `in`, `exists`, `all`, `any`, and alone inside `max()` and `min()`; no `indices()` |
+| `union`, `intersect`, `except`, each with `all` too | `union all` yes; `intersect all` and `except all` no; `intersect` next to the other two wants parentheses |
+| tuples, `(a, b) = (1, 2)`, also compared with an embedded object | compared with as many values or with the rows of a subquery; there are no embedded objects |
+| `fetch first 10 rows only`, also with a percentage or `with ties` | only a number of rows, `only` |
+
+**What is missing**: `select new` (`TPspRow` in its place), `full join`, `insert` (`Persist` in its place),
+`intersect all` and `except all`, subqueries in `from` (derived tables, `lateral`) and `with` before the query (CTE), window
+functions (`over`), polymorphic queries (the mapping has no inheritance). For those there is still SQL written in a DAO.
+
+In the bottega: the page `/etichetta/name` uses the query `conEtichetta` declared in `context.xml`
+(`TSchedaTecnicaDao.ConEtichetta`, `TEtichettaController`); the stock that goes down with an order
+(`TOrdineDao.Scrivi`), the addresses of the products of a category (`TProdottoDao.RiscriviIndirizzi`), the
+category removed only when it is empty (`TCategoriaDao.Togli`) and the cleaning of the logs
+(`TAppLogDao.TieniLeUltime`) are `update` and `delete` of the language. `TProdottoDao.ConQuestiNumeri` uses a list
+as a parameter.
 
 ## The session as the door: `TPspEntitySession`
 

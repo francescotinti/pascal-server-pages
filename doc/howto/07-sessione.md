@@ -125,8 +125,9 @@ carica quando lo si chiede (`Need`), non quando lo si tocca.
    proprietà è ignorato.
 
 7. **Avvisare la sessione dopo l'SQL scritto a mano.** Non passa da lei. Dopo un'istruzione scritta che
-   cambia righe seguite: `Refresh`, `Evict`, oppure `Clear()`, come fa `TProdottoDao.RiscriviIndirizzi`
-   (`Sessione().Clear();`).
+   cambia righe seguite: `Refresh`, `Evict`, oppure `Clear()`. Con un `update` del linguaggio di
+   query non serve: la sessione dimentica da sé gli oggetti di quella tabella (`TProdottoDao.RiscriviIndirizzi`,
+   [08-query.md](08-query.md)).
 
 ## Provarlo
 

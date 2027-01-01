@@ -8,7 +8,7 @@ interface
 
 uses
   blaise.testing, SysUtils, StrUtils, IO.Files, Generics.Collections, DateUtils, pspscript, pspdb, pspbean, pspmapping, pspdao, psporm,
-  pspcontext, psptable, pspjson, testbeans;
+  pspcontext, psptable, pspjson, psppaths, testbeans;
 
 type
   TArticoloDao = class(TPspEntityDao)
@@ -92,6 +92,8 @@ type
     function LinksProblem(Entity: TPspBean): string;
     function SaveProblem(Dao: TTesseraDao; const Code: string; DepartmentId: Int): string;
     procedure ConstraintsOnOneBase(const Address: string);
+    procedure QueryLanguageOnOneBase(const Address: string);
+    function QueryProblem(Dao: TPspEntityDao; const Text: string): string;
     function LinkedNames(Department: TReparto): string;
     function Keys(Dao: TArticoloDao; Example: TPspExample): string;
     function SearchProblem(Dao: TArticoloDao; Example: TPspExample): string;
@@ -115,6 +117,8 @@ type
     procedure ConstraintsInTheSchema;
     procedure ConstraintsThatDoNotStand;
     procedure TheDatabaseRefuses;
+    procedure QueryLanguage;
+    procedure EveryMessageIsInItalian;
   end;
 
 implementation
@@ -2450,6 +2454,309 @@ begin
   for Index := 0 to 2 do
     if GetEnvironmentVariable(Variables[Index]) <> '' then
       LinkedOnOneBase(GetEnvironmentVariable(Variables[Index]));
+end;
+
+{ Il messaggio di una query che non sta in piedi; '' se sta. }
+function TOrmTests.QueryProblem(Dao: TPspEntityDao; const Text: string): string;
+begin
+  Result := '';
+  try
+    Dao.CreateQuery(Text);
+  except
+    on E: EPspMapping do
+      Result := E.Message;
+  end;
+end;
+
+{ Il linguaggio di query attraverso lo strato del motore: una lista come parametro, NULL, case e
+  funzioni, oggetti fra i valori di select, update e delete con Execute (i costrutti uno per uno li
+  prova la libreria); e più query messe insieme, sottoquery con un limite, più valori insieme. }
+procedure TOrmTests.QueryLanguageOnOneBase(const Address: string);
+const
+  Names: array[0..4] of string = ('Pane', 'Latte', 'Chiodi', 'Burro', 'Senza reparto');
+  Departments: array[0..4] of Int = (1, 1, 2, 1, 0);
+  Places: array[0..4] of Int = (3, 1, 1, 2, 0);
+  REFUSED = 'DB.Execute: la transazione aperta su orm è di sola lettura: non si scrive';
+var
+  Registry: TPspDbRegistry;
+  Session: TPspDbSession;
+  Linked: TLegatoDao;
+  Warehouse: TRepartoDao;
+  Article, Before: TArticoloLegato;
+  Department: TReparto;
+  Found: TList<TPspBean>;
+  Rows: TList<TPspRow>;
+  Numbers: TList<Int>;
+  Texts: TList<String>;
+  Index: Int;
+  Message, Seen: string;
+begin
+  PspResetMappings();
+  { una query con un nome può essere un update: si controlla all'avvio come le altre }
+  AssertEquals('', Loaded('<entity class="TArticoloLegato"><query name="rinomina">update TArticoloLegato a set a.Nome = :nome where a.id = :numero</query></entity>'));
+  Registry := TPspDbRegistry.Create();
+  Registry.Add('orm', Address);
+  Session := TPspDbSession.Create(Registry);
+  Run(Session, 'drop table if exists psp_prova_legati');
+  Run(Session, 'drop table if exists psp_prova_reparti');
+  Run(Session, 'create table psp_prova_reparti (id integer primary key, nome varchar(80))');
+  Run(Session, 'create table psp_prova_legati (id integer primary key, nome varchar(80), reparto_id integer, posto integer)');
+  Linked := TLegatoDao.Create(Session);
+  Warehouse := TRepartoDao.Create(Session);
+  PspCheckLinks(PspEntityPlan(TArticoloLegato.Create()));
+  for Index := 1 to 3 do
+  begin
+    Department := TReparto.Create();
+    Department.Id := Index;
+    Department.Nome := 'Reparto ' + IntToStr(Index);
+    Warehouse.Save(Department);
+  end;
+  for Index := 0 to 4 do
+  begin
+    Article := TArticoloLegato.Create();
+    Article.Id := Index + 1;
+    Article.Nome := Names[Index];
+    Article.RepartoId := Departments[Index];
+    Article.Posto := Places[Index];
+    Linked.Save(Article);
+  end;
+  { ---- una lista come parametro; vuota: «in» nessuna riga, «not in» tutte ---- }
+  Numbers := TList<Int>.Create();
+  AssertEquals(0, Int(Linked.CreateQuery('from TArticoloLegato a where a.id in :numeri').SetIntegers('numeri', Numbers).Count()));
+  AssertEquals(5, Int(Linked.CreateQuery('from TArticoloLegato a where a.id not in :numeri').SetIntegers('numeri', Numbers).Count()));
+  Numbers.Add(4);
+  Numbers.Add(1);
+  Numbers.Add(3);
+  Found := TList<TPspBean>.Create();
+  Linked.CreateQuery('from TArticoloLegato a where a.id in :numeri order by a.id').SetIntegers('numeri', Numbers).List(Found);
+  Seen := '';
+  for Index := 0 to Found.Count - 1 do
+    Seen := Seen + TArticoloLegato(Found[Index]).Nome + ';';
+  AssertEquals('Pane;Chiodi;Burro;', Seen);
+  Texts := TList<String>.Create();
+  Texts.Add('Latte');
+  Texts.Add('L''altro');
+  AssertEquals(1, Int(Linked.CreateQuery('from TArticoloLegato a where a.Nome in (:nomi)').SetTexts('nomi', Texts).Count()));
+  { nessun valore: la condizione facoltativa }
+  AssertEquals(5, Int(Linked.CreateQuery('from TArticoloLegato a where :nome is null or a.Nome = :nome').SetNull('nome').Count()));
+  AssertEquals(1, Int(Linked.CreateQuery('from TArticoloLegato a where :nome is null or a.Nome = :nome').SetText('nome', 'Pane').Count()));
+  { ---- case, una funzione, la divisione fra interi: gli stessi valori su ogni base ---- }
+  Rows := TList<TPspRow>.Create();
+  Linked.CreateQuery('select upper(a.Nome), case when a.Posto >= :alto then ''alto'' else ''basso'' end, a.Posto / 2 '
+    + 'from TArticoloLegato a where a.id <= 3 order by a.id').SetInteger('alto', 2).Rows(Rows);
+  Seen := '';
+  for Index := 0 to Rows.Count - 1 do
+    Seen := Seen + Rows[Index].AsText(0) + ':' + Rows[Index].AsText(1) + ':' + Rows[Index].AsText(2) + '|';
+  AssertEquals('PANE:alto:1|LATTE:basso:0|CHIODI:basso:0|', Seen);
+  { ---- oggetti fra i valori di select: seguiti dalla sessione, gli stessi dei DAO ---- }
+  Rows := TList<TPspRow>.Create();
+  Warehouse.CreateQuery('select r, count(a) as quanti from TReparto r left join r.Articoli a group by r order by r.Nome').Rows(Rows);
+  Seen := '';
+  for Index := 0 to Rows.Count - 1 do
+    Seen := Seen + TReparto(Rows[Index].AsObject(0)).Nome + ':' + Rows[Index].AsText(Rows[Index].IndexOf('quanti')) + '|';
+  AssertEquals('Reparto 1:3|Reparto 2:1|Reparto 3:0|', Seen);
+  AssertTrue(Rows[0].AsObject(0) = Warehouse.Find(1));
+  { l'oggetto legato da solo: List dà quelli, nil dove non c'è }
+  Found := TList<TPspBean>.Create();
+  Linked.CreateQuery('select a.Reparto from TArticoloLegato a where a.id >= 4 order by a.id').List(Found);
+  AssertEquals(2, Found.Count);
+  AssertTrue(Found[0] = Warehouse.Find(1));
+  AssertTrue(Found[1] = nil);
+  { ---- più query messe insieme: di valori, e di oggetti (quelli della sessione) ---- }
+  Rows := TList<TPspRow>.Create();
+  Linked.CreateQuery('select a.Nome as nome from TArticoloLegato a where a.Posto >= :posto '
+    + 'union select r.Nome from TReparto r where r.id = 3 order by nome').SetInteger('posto', 2).Rows(Rows);
+  Seen := '';
+  for Index := 0 to Rows.Count - 1 do
+    Seen := Seen + Rows[Index].AsText(0) + ';';
+  AssertEquals('Burro;Pane;Reparto 3;', Seen);
+  Found := TList<TPspBean>.Create();
+  Linked.CreateQuery('from TArticoloLegato a where a.Posto = 3 union from TArticoloLegato a where a.Reparto.Nome = :nome order by Nome')
+    .SetText('nome', 'Reparto 1').List(Found);
+  Seen := '';
+  for Index := 0 to Found.Count - 1 do
+    Seen := Seen + TArticoloLegato(Found[Index]).Nome + ';';
+  AssertEquals('Burro;Latte;Pane;', Seen);
+  AssertTrue(Found[2] = Linked.Require(1));
+  { ---- una sottoquery col suo ordine e il suo limite; più valori insieme ---- }
+  Found := TList<TPspBean>.Create();
+  Linked.CreateQuery('from TArticoloLegato a where a.id in (select x.id from TArticoloLegato x order by x.Posto desc limit 2) order by a.id').List(Found);
+  Seen := '';
+  for Index := 0 to Found.Count - 1 do
+    Seen := Seen + TArticoloLegato(Found[Index]).Nome + ';';
+  AssertEquals('Pane;Burro;', Seen);
+  { di ogni reparto, l'articolo col posto più alto }
+  Found := TList<TPspBean>.Create();
+  Linked.CreateQuery('from TArticoloLegato a where (a.RepartoId, a.Posto) in (select x.RepartoId, max(x.Posto) '
+    + 'from TArticoloLegato x where x.RepartoId > 0 group by x.RepartoId) order by a.id').List(Found);
+  Seen := '';
+  for Index := 0 to Found.Count - 1 do
+    Seen := Seen + TArticoloLegato(Found[Index]).Nome + ';';
+  AssertEquals('Pane;Chiodi;', Seen);
+  { la condizione di una join attraverso un altro legame: prima era un errore }
+  AssertEquals(1, Int(Warehouse.CreateQuery('from TReparto r join r.Articoli a with a.Reparto.Nome = :nome').SetText('nome', 'Reparto 2').Count()));
+  AssertEquals('query, colonna 29: «except all» non c''è: SQLite non lo ha',
+    QueryProblem(Warehouse, 'select r.id from TReparto r except all select a.id from TArticoloLegato a'));
+  AssertEquals('query, colonna 55: 2 valori confrontati con 3',
+    QueryProblem(Linked, 'from TArticoloLegato a where (a.RepartoId, a.Posto) = (1, 2, 3)'));
+  { ---- update: quante righe; la sessione dimentica gli oggetti di quella tabella ---- }
+  Before := TArticoloLegato(Linked.Require(1));
+  AssertEquals(3, Linked.CreateQuery('update TArticoloLegato a set a.Posto = a.Posto + :altri where a.Reparto.Nome = :nome')
+    .SetInteger('altri', 10).SetText('nome', 'Reparto 1').Execute());
+  AssertEquals(3, Before.Posto);
+  AssertFalse(Linked.Contains(Before));
+  AssertEquals(13, TArticoloLegato(Linked.Require(1)).Posto);
+  AssertEquals(1, Linked.NamedQuery('rinomina').SetText('nome', 'Pagnotta').SetInteger('numero', 1).Execute());
+  AssertEquals('Pagnotta', TArticoloLegato(Linked.Require(1)).Nome);
+  { in una transazione ciò che manca si scrive prima, e la query lo trova }
+  Session.BeginTransaction('orm');
+  TArticoloLegato(Linked.Require(2)).Nome := 'Latte fresco';
+  AssertEquals(1, Linked.Session().CreateQuery('update TArticoloLegato a set a.Posto = 20 where a.Nome = :nome').SetText('nome', 'Latte fresco').Execute());
+  Session.Commit('orm');
+  Before := TArticoloLegato(Linked.Require(2));
+  AssertEquals('Latte fresco|20', Before.Nome + '|' + IntToStr(Before.Posto));
+  { fuori, un cambiamento non scritto è un errore e non una perdita }
+  Before.Nome := 'Latte intero';
+  Message := '';
+  try
+    Linked.CreateQuery('delete from TArticoloLegato').Execute();
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('TLegatoDao.Execute: TArticoloLegato 2 ha cambiamenti non ancora scritti, e la sessione sta per dimenticarlo: prima Flush, oppure tutto in una transazione', Message);
+  Linked.Clear();
+  AssertEquals(5, Int(Linked.Count()));
+  { ---- delete ---- }
+  AssertEquals(1, Warehouse.CreateQuery('delete from TReparto r where r.Articoli is empty').Execute());
+  AssertEquals(2, Int(Warehouse.Count()));
+  { ---- in sola lettura (è la transazione che apre [Transactional('read-only')]) si legge e non si
+    scrive: lo stesso rifiuto di Save ---- }
+  Session.BeginReadOnly('orm');
+  Message := '';
+  try
+    Linked.CreateQuery('update TArticoloLegato a set a.Posto = 0').Execute();
+  except
+    on E: EPspDataError do
+      Message := E.Message;
+  end;
+  AssertEquals(REFUSED, Message);
+  Message := '';
+  try
+    Linked.CreateQuery('delete from TArticoloLegato').Execute();
+  except
+    on E: EPspDataError do
+      Message := E.Message;
+  end;
+  AssertEquals(REFUSED, Message);
+  Article := TArticoloLegato.Create();
+  Article.Id := 50;
+  Message := '';
+  try
+    Linked.Save(Article);
+  except
+    on E: EPspDataError do
+      Message := E.Message;
+  end;
+  AssertEquals(REFUSED, Message);
+  AssertEquals(5, Int(Linked.Count()));
+  Session.Rollback('orm');
+  AssertEquals(0, Int(Linked.CreateQuery('from TArticoloLegato a where a.Posto = 0 and a.id <= 4').Count()));
+  { ---- gli errori nuovi, in italiano ---- }
+  Message := '';
+  try
+    Linked.CreateQuery('from TArticoloLegato a').Execute();
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('TLegatoDao: Execute vale per un «update» o un «delete»: questa query si legge con List, First, Rows o FirstRow', Message);
+  Message := '';
+  try
+    Linked.CreateQuery('delete from TArticoloLegato').Count();
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('TLegatoDao: la query è un «update» o un «delete»: si esegue con Execute, e non ha righe da leggere, da contare o da limitare', Message);
+  AssertEquals('query, colonna 62: con «select distinct» l''ordine è una proprietà degli oggetti scelti, o di uno a cui sono legati: '
+    + 'a.Nome può averne più d''uno per ciascuno (ci vuole «group by», con l''ordine per il suo min o max)',
+    QueryProblem(Warehouse, 'select distinct r from TReparto r join r.Articoli a order by a.Nome'));
+  { l'elenco delle funzioni lo dà la libreria }
+  Message := QueryProblem(Linked, 'from TArticoloLegato a where capovolto(a.Nome) = :nome');
+  AssertTrue(Message, Pos('query, colonna 30: funzione sconosciuta «capovolto» (ci sono ', Message) = 0);
+  AssertTrue(Message, Pos('substring', Message) > 0);
+  { le ultime due righe soltanto: la sottoquery legge la tabella da cui si cancella, che MySQL da
+    solo rifiuta (nella bottega è la pulizia dei registri, che nessuna prova dal vivo fa partire) }
+  AssertEquals(3, Linked.CreateQuery('delete from TArticoloLegato a where a.id <= (select max(latest.id) from TArticoloLegato latest) - :righe')
+    .SetInteger('righe', 2).Execute());
+  AssertEquals(2, Int(Linked.CreateQuery('from TArticoloLegato a where a.id >= 4').Count()));
+  AssertEquals(2, Int(Linked.Count()));
+  Run(Session, 'drop table psp_prova_legati');
+  Run(Session, 'drop table psp_prova_reparti');
+  Session.Finish();
+end;
+
+procedure TOrmTests.QueryLanguage;
+const
+  Variables: array[0..2] of string = ('PSP_TEST_PG', 'PSP_TEST_MYSQL', 'PSP_TEST_MYSQL8');
+var
+  Index: Int;
+begin
+  QueryLanguageOnOneBase(FFolder + '/query.sqlite');
+  for Index := 0 to 2 do
+    if GetEnvironmentVariable(Variables[Index]) <> '' then
+      QueryLanguageOnOneBase(GetEnvironmentVariable(Variables[Index]));
+end;
+
+{ Ogni messaggio di pasbernate ha il suo testo italiano, con le stesse parti: uno che manca uscirebbe
+  in inglese. L'elenco dei codici la libreria non lo dà: si legge nel suo sorgente, dove build.sh l'ha
+  preso (PASBERNATE_SRC, oppure la cartella degli strumenti). }
+procedure TOrmTests.EveryMessageIsInItalian;
+const
+  ADDED = 'GEnglish.Add(''';
+var
+  Folder, Source, Fault, English, Italian, Missing: string;
+  Texts: TPspOrmTexts;
+  Parts: TList<String>;
+  Start, Finish, Number, Faults: Int;
+begin
+  Folder := GetEnvironmentVariable('PASBERNATE_SRC');
+  if Folder = '' then
+  begin
+    Folder := GetEnvironmentVariable('PSP_TOOLS');
+    if Folder = '' then
+      Folder := GetEnvironmentVariable('HOME') + '/.cache/psp';
+    Folder := Folder + '/pasbernate';
+  end;
+  Source := PspReadFile(Folder + '/src/main/pascal/pasbernate.faults.pas');
+  AssertTrue('non si legge pasbernate.faults.pas in ' + Folder, Source <> '');
+  Texts := TPspOrmTexts.Create();
+  Parts := TList<String>.Create();
+  for Number := 1 to 9 do
+    Parts.Add('<' + IntToStr(Number) + '>');
+  Missing := '';
+  Faults := 0;
+  Start := Pos(ADDED, Source);
+  while Start >= 0 do
+  begin
+    Source := Copy(Source, Start + Length(ADDED), Length(Source) - Start - Length(ADDED));
+    Fault := Copy(Source, 0, Pos('''', Source));
+    { il testo inglese finisce con la chiamata: dentro non c'è mai «');» }
+    Finish := Pos(''');', Source);
+    English := Copy(Source, 0, Finish);
+    Italian := Texts.Compose(Fault, Parts);
+    if Italian = '' then
+      Missing := Missing + Fault + ' '
+    else
+      for Number := 1 to 9 do
+        if (Pos('%' + IntToStr(Number), English) >= 0) <> (Pos('<' + IntToStr(Number) + '>', Italian) >= 0) then
+          Missing := Missing + Fault + '(%' + IntToStr(Number) + ') ';
+    Faults := Faults + 1;
+    Start := Pos(ADDED, Source);
+  end;
+  AssertEquals('', Missing);
+  AssertTrue('i messaggi letti sono ' + IntToStr(Faults), Faults > 100);
 end;
 
 procedure TOrmTests.LinksThatDoNotStand;

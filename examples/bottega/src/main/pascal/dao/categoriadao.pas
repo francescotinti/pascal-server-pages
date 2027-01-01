@@ -1,6 +1,6 @@
 { Le categorie del catalogo. Leggere, creare e cambiare una categoria sono le operazioni del DAO
-  generico (TPspEntityDao: nessun SQL qui); restano scritte a mano le due che dicono di più di
-  «scrivi questa riga»: togliere solo se è vuota, e trovare la vicina nel menu. Scambiare il posto
+  generico (TPspEntityDao: nessun SQL qui); togliere solo se è vuota è un delete del linguaggio di query,
+  e resta scritto a mano trovare la vicina nel menu. Scambiare il posto
   con la vicina passa dalla sessione: due oggetti seguiti, cambiati dentro una transazione. }
 unit categoriadao;
 
@@ -111,10 +111,9 @@ end;
 
 function TCategoriaDao.Togli(Id: Int): Boolean;
 begin
-  Db().Prepare(Plan().Database, 'delete from categorie where id = :id and not exists (select 1 from prodotti where categoria_id = :stessa)');
-  Db().ParamInteger('id', Id);
-  Db().ParamInteger('stessa', Id);
-  Result := Db().Execute() = 1;
+  { solo se è vuota, in una istruzione sola: fra il guardare e il togliere non entra nessuno }
+  Result := CreateQuery('delete from TCategoria c where c.id = :id and not exists (from TProdotto p where p.CategoriaId = :id)')
+    .SetInteger('id', Id).Execute() = 1;
 end;
 
 function TCategoriaDao.Vicina(Ordine: Int; Prima: Boolean; var VicinaId, VicinaOrdine: Int): Boolean;

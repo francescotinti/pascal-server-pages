@@ -11,7 +11,8 @@ Sono i Criteria con la ricerca per esempio (`Example`), l'HQL di `session.create
 query* (`@NamedQuery`, `<query>` nei file hbm). Le differenze principali: maiuscole e minuscole non contano
 nemmeno nei nomi di classi e proprietà; un percorso col punto (`p.Categoria.Nome`) è una `left join`, quindi
 chi non ha il legato non sparisce; i parametri sono solo per nome (`:nome`), e anche un testo fra apici
-scritto nella query arriva alla base come parametro.
+scritto nella query arriva alla base come parametro. La tabella intera, «In HQL e qui», è in
+[dao-mappatura-e-query.md](../oggetti/dao-mappatura-e-query.md).
 
 ## I passi
 
@@ -61,6 +62,16 @@ scritto nella query arriva alla base come parametro.
    `Count` conta, `List(Lista)` riempie una lista, `First` dà il primo (`nil` se non c'è); `SetFirst` e
    `SetMax` fanno le pagine. Gli oggetti letti sono seguiti dalla sessione. `Da(False)` è un metodo di quel
    DAO che dà `'from TProdottoInVendita p join fetch p.CategoriaLegata '`.
+
+   **Una lista di valori è un parametro**, dopo `in`: `SetIntegers` per i numeri, `SetTexts` per i testi
+   (in Hibernate: `setParameterList`). Da `TProdottoDao.ConQuestiNumeri`, nello stesso file:
+
+   ```pascal
+     Sessione().CreateQuery(Da(False) + 'where p.id in :numeri').SetIntegers('numeri', Numeri).List(Result);
+   ```
+
+   Un valore che non c'è è `SetNull('nome')`. Nelle condizioni ci sono anche `case`, `ilike`, `||` e le funzioni
+   sui testi, sui numeri e sulle date: l'elenco è nel documento citato sopra.
 
 4. **Portare i legati nella stessa lettura: `join fetch`.** Su un oggetto legato è una lettura sola; su una
    lista la lista arriva con una seconda lettura, una per tutti gli oggetti trovati.
@@ -138,14 +149,61 @@ scritto nella query arriva alla base come parametro.
 
    Nell'ordine: `exists`, `in`, un valore solo confrontato come una colonna, `all` (c'è anche `any`;
    `every` vale `all`, `some` vale `any`), due oggetti confrontati per chiave, `member of`, `elements()`.
-   Dentro si nominano gli alias di fuori; non valgono `join fetch` né `order by`. SQLite non ha `all` e
-   `any`: lì la query diventa una `exists`.
+   Dentro si nominano gli alias di fuori; non vale `join fetch`. `order by` e `limit` sì: `a.id in (select x.id from
+   TArticoloLegato x order by x.Posto desc limit 2)` (su MySQL e MariaDB, dopo `in`, `all` e `any`, una sottoquery col
+   limite non nomina gli alias di fuori). SQLite non ha `all` e `any`: lì la query diventa una `exists`.
 
    **Quanto costano** (misure in [dao-mappatura-e-query.md](../oggetti/dao-mappatura-e-query.md)): le
    forme della stessa domanda (`in`, `exists`, `= any`, una join con `distinct`) costano uguale; meglio
    `is empty` e `not exists` di `size() = 0`; leggere due valori invece degli oggetti costa un quinto; una
    sottoquery correlata gira una volta per ogni riga di fuori, quindi vuole l'indice sulla colonna del
    legame e le statistiche aggiornate.
+
+8. **Cambiare molte righe senza leggerle: `update` e `delete`.** `Execute` li esegue e dice quante righe ha
+   cambiato (in Hibernate: `executeUpdate`). Da `TOrdineDao.Scrivi`
+   (`examples/bottega/src/main/pascal/dao/ordinedao.pas`): la giacenza scende solo se basta, in una istruzione sola:
+
+   ```pascal
+       if Session().CreateQuery('update TProdotto p set p.Giacenza = p.Giacenza - :quanti where p.id = :id and p.Giacenza >= :quanti')
+           .SetInteger('quanti', Carrello.Riga(Indice).Quanti).SetInteger('id', Carrello.Riga(Indice).Id).Execute() <> 1 then
+         raise EGiacenzaFinita.Create(Carrello.Riga(Indice).Nome);
+   ```
+
+   E da `TCategoriaDao.Togli` (`dao/categoriadao.pas`), una categoria che va via solo se è vuota:
+
+   ```pascal
+     Result := CreateQuery('delete from TCategoria c where c.id = :id and not exists (from TProdotto p where p.CategoriaId = :id)')
+       .SetInteger('id', Id).Execute() = 1;
+   ```
+
+   Non c'è cascata, e la versione sale solo con `update versioned`. Dopo, la sessione dimentica gli oggetti
+   di quella tabella: chi li rilegge li trova come sono adesso. In un metodo `[Transactional('read-only')]`
+   la scrittura è rifiutata, come `Save`. Anche una query con un nome può essere un `update`.
+
+9. **Scegliere oggetti accanto ai valori.** `select c, count(p) from TCategoria c left join c.Prodotti p group by c`
+   dà righe in cui `AsObject(0)` è la categoria, quella della sessione (`nil` se il legame è vuoto), e
+   `AsInteger(1)` il conto. Nei siti non c'è; nei test del motore è in `TOrmTests.QueryLanguageOnOneBase`.
+
+10. **Mettere insieme più query: `union`, `intersect`, `except`.** Di valori (con `Rows`) o di oggetti della stessa
+    classe (con `List`); l'ordine e il limite in fondo sono dell'insieme, e si ordina per ciò che sceglie la prima. Nei siti
+    non ci sono. Da `motore/src/test/pascal/orm.tests.pas`, accorciato:
+
+    ```pascal
+      Linked.CreateQuery('select a.Nome as nome from TArticoloLegato a where a.Posto >= :posto '
+        + 'union select r.Nome from TReparto r where r.id = 3 order by nome').SetInteger('posto', 2).Rows(Rows);
+      …
+      Linked.CreateQuery('from TArticoloLegato a where a.Posto = 3 union from TArticoloLegato a where a.Reparto.Nome = :nome order by Nome')
+        .SetText('nome', 'Reparto 1').List(Found);
+    ```
+
+11. **Confrontare più valori insieme (tuple).** Fra parentesi, con altrettanti valori o con una sottoquery che ne sceglie
+    altrettanti. Dallo stesso test:
+
+    ```pascal
+      { di ogni reparto, l'articolo col posto più alto }
+      Linked.CreateQuery('from TArticoloLegato a where (a.RepartoId, a.Posto) in (select x.RepartoId, max(x.Posto) '
+        + 'from TArticoloLegato x where x.RepartoId > 0 group by x.RepartoId) order by a.id').List(Found);
+    ```
 
 ## Provarlo
 
@@ -154,7 +212,7 @@ scritto nella query arriva alla base come parametro.
 
 Si apre `http://127.0.0.1:8091/etichetta/NOME` col nome di un'etichetta che un prodotto porta: è la query
 `conEtichetta` (un nome mai visto dà 404). `group by` e sottoquery si vedono in `/admin/riepilogo` (serve un utente dell'area); tutte le forme le provano i
-test del motore: `./build.sh test -m psp`, attesa la riga «OK (323 tests)». Le prove del sito: `./build.sh livetest -m bottega`.
+test del motore: `./build.sh test -m psp`, attesa la riga «OK (325 tests)». Le prove del sito: `./build.sh livetest -m bottega`.
 
 ## Errori tipici
 
@@ -162,6 +220,11 @@ test del motore: `./build.sh test -m psp`, attesa la riga «OK (323 tests)». Le
   la colonna del testo: «query, colonna 30: la classe TArticoloLegato non ha una proprietà «Colore»».
 - «query, colonna 32: una sottoquery usata come valore sceglie un valore solo («select x from …»)»: dopo
   `in` o un confronto la sottoquery sceglie un valore, non due.
+- «query, colonna 29: «except all» non c'è: SQLite non lo ha»: dei tre solo `union` ha `all`.
+- «query, colonna 55: 2 valori confrontati con 3»: le due parti di un confronto fra tuple sono lunghe uguali.
+- «con «select distinct» l'ordine è una proprietà degli oggetti scelti, o di uno a cui sono legati»: ordinare per una proprietà di una
+  lista non ha un senso solo; si scrive `group by` con `order by min(…)`.
+- «la query è un «update» o un «delete»: si esegue con Execute»: `List`, `Rows` e `Count` valgono per le letture.
 - Una query con un nome che non sta in piedi ferma l'avvio dicendo il suo nome. Nel file del sito un
   «minore» si scrive `&lt;`.
 - Una classe con proprietà calcolate (`Formula`) vuole il valore dei parametri prima della lettura:
