@@ -9,6 +9,23 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2027-01-01 — Anche i criteri del DAO sono una inner join
+
+Confermato dall'utente («si grazie») dopo il percorso col punto del linguaggio di query. Codice di agenti con Opus
+5.6; i test della libreria rifatti qui.
+
+- **Nella libreria** (`pasbernate` `5b54413`, 63 test, erano 62): `WhereText('Author.Name', …)` e gli altri
+  `Where…`, `AnyOf`, `OrderBy`, `DefaultOrder`, `CountBy`, `SumOf` attraversano un legame con una join
+  interna, con lo stesso codice del linguaggio di query (`JoinedTable`): la regola è una sola. Per tenere le
+  righe senza legame: `LeftJoin('Author')` sull'esempio, come `JoinType.LEFT` nei criteri di Hibernate.
+  `Fetch` da solo non toglie righe (in JPA `fetch` è interna: scostamento tenuto); `Fetch` più un ordine sullo
+  stesso legame sì, perché la join è una.
+- **Cambiato insieme**: i percorsi dei criteri possono avere più passi (`'Author.Country.Name'`, prima
+  rifiutati: il codice `path-too-deep` non c'è più); `'Author.Id'` non fa join; i conti seguono l'elenco,
+  ordine compreso, e `CountSorted` è il totale di `FindSorted`. Otto attese dei test della libreria cambiate.
+- **Nel motore e nella bottega** (QM4): `FindForTable` prende il totale con lo stesso ordine dell'elenco (`CountSorted`); il testo di `path-too-deep` tolto, quello di `group-only-criteria` nomina `LeftJoin`. Un solo uso dei criteri nei siti attraversa un legame: l'elenco dei prodotti dell'area della bottega (`TProdottoDao.PerTabella`), che ora dice `LeftJoin('CategoriaLegata')` perché chi non ha una categoria resti. La verifica «chi non ha una categoria resta nell'elenco» guarda anche il totale, per categoria nei due versi, nome, prezzo e giacenza; senza `LeftJoin` fallisce proprio lei (provato dall'agente). Sei attese cambiate nei test del motore, col comportamento di prima tenuto provato con `LeftJoin`. Non provati nel motore: un percorso di più passi (le classi di prova non hanno due legami in fila), `DefaultOrder` attraverso un legame; il prodotto senza categoria nell'elenco è provato dal vivo solo su SQLite.
+- **Giro qui**: 325 test; prove dal vivo 214, 10, 5, 683; risposte registrate 235, `tests/attese` invariato. Nessun rilancio.
+
 ## 2027-01-01 — Il percorso col punto è una inner join; le liste lunghe in basedb
 
 Due richieste dell'utente dopo L1–L5. Codice di agenti con Opus 5.6; i test delle due librerie rifatti qui.

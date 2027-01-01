@@ -59,7 +59,9 @@ type
   TPspCompare = TOrmCompare;
   TPspCriterion = TOrmCriterion;
   TPspOrder = TOrmOrder;
-  { Una ricerca per esempio: TPspExample.Create(Cercato).Contains().IgnoreCase().OrderBy('Nome'). }
+  { Una ricerca per esempio: TPspExample.Create(Cercato).Contains().IgnoreCase().OrderBy('Nome').
+    Un nome col punto ('Categoria.Nome'), in un criterio o nell'ordine, attraversa un oggetto legato
+    con una inner join, come in Hibernate: chi non ce l'ha sparisce. Per tenerlo: LeftJoin('Categoria'). }
   TPspExample = TOrmExample;
   { Una riga di CountBy: il valore (IsNull: le righe che non ne hanno uno), il testo (Text()) e
     quante righe (Count). }
@@ -161,8 +163,8 @@ type
       Prodotti.CreateQuery('from TProdotto p where p.Categoria.Nome = :nome order by p.Prezzo')
         .SetText('nome', 'Giardino').SetMax(20).List(Trovati);
     Un percorso col punto è una inner join, come in HQL: un prodotto senza categoria sparisce, anche se il
-    percorso è solo nell'ordine. Per tenerlo: left join p.Categoria c, e poi c.Nome. I criteri di
-    TPspExample sono invece una left join.
+    percorso è solo nell'ordine. Per tenerlo: left join p.Categoria c, e poi c.Nome. La regola è la stessa
+    per i criteri di TPspExample: lì, per tenerlo, LeftJoin('Categoria').
     I valori entrano solo come parametri (:nome); un testo fra apici dentro la query è ammesso ed
     è legato come parametro anche lui. Gli oggetti letti sono seguiti dalla sessione. }
   TPspEntityQuery = class
@@ -275,7 +277,8 @@ type
     { La proprietà che ordina le righe quando chi guarda sceglie quella colonna di una TPspTable
       (FindForTable). Se non lo si ridefinisce, il nome della colonna è quello della proprietà; un
       DAO lo ridefinisce quando la colonna mostra altro, per esempio un oggetto legato:
-      'categoria' diventa 'Categoria.Nome'. }
+      'categoria' diventa 'Categoria.Nome' (con LeftJoin('Categoria') sull'esempio, se le righe che
+      non hanno una categoria devono restare). }
     function SortProperty(const Column: string): string; virtual;
   public
     { la base della classe di questo DAO }
@@ -350,13 +353,16 @@ type
       CountBy: quante righe per ogni valore di una proprietà (o di 'Legame.Proprietà'); prima le
       righe che non hanno un valore, poi nell'ordine del valore.
       SumOf: la somma di una proprietà intera; SumFloatOf: di un numero, intero o no. Zero se
-      non c'è nessuna riga. }
+      non c'è nessuna riga. Le righe sono quelle di FindFiltered: un ordine attraverso un legame,
+      senza LeftJoin, toglie anche qui chi non ha l'oggetto legato. }
     procedure CountBy(Example: TPspExample; const PropertyName: string; Into: TList<TPspCount>);
     function SumOf(Example: TPspExample; const PropertyName: string): Int64;
     function SumFloatOf(Example: TPspExample; const PropertyName: string): Float64;
     { Una pagina per una TPspTable che ha già letto la richiesta (ReadRequest): il totale va nella
       tabella, l'ordine è la colonna scelta da chi guarda (il nome della colonna della tabella è
-      quello di una proprietà), poi quello dell'esempio; le righe sono quelle della pagina. }
+      quello di una proprietà), poi quello dell'esempio; le righe sono quelle della pagina. Se la
+      colonna scelta passa per un legame, chi non ha l'oggetto legato non è né nell'elenco né nel
+      totale, a meno che l'esempio dica LeftJoin. }
     procedure FindForTable(Example: TPspExample; Table: TPspTable; Into: TList<TPspBean>);
     { ---- oggetti seguiti dalla sessione: la stessa riga è lo stesso oggetto ---- }
     { L'oggetto della riga con quella chiave: lo stesso a ogni chiamata nella richiesta, da
@@ -1350,13 +1356,16 @@ end;
 procedure TPspEntityDao.FindForTable(Example: TPspExample; Table: TPspTable; Into: TList<TPspBean>);
 var
   Found: TList<TObject>;
+  FirstProperty: string;
 begin
   if Table = nil then
     raise EPspMapping.Create(Self.ClassName + '.FindForTable: manca la tabella');
-  { prima il totale: è da quello che la tabella sa quali pagine esistono }
-  Table.Total := Int(Access().CountFiltered(Example));
+  FirstProperty := SortProperty(Table.SortColumn);
+  { prima il totale: è da quello che la tabella sa quali pagine esistono. Con lo stesso ordine
+    dell'elenco: attraverso un legame l'ordine toglie le righe che non hanno l'oggetto legato }
+  Table.Total := Int(Access().CountSorted(Example, FirstProperty));
   Found := TList<TObject>.Create();
-  Access().FindSorted(Example, SortProperty(Table.SortColumn), Table.Descending, Table.Offset, Table.PageSize, Found);
+  Access().FindSorted(Example, FirstProperty, Table.Descending, Table.Offset, Table.PageSize, Found);
   Give(Found, Into);
 end;
 

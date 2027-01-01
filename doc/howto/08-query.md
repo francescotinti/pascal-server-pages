@@ -10,8 +10,8 @@ Alla fine si sa cercare in tre modi: con un oggetto d'esempio e dei criteri, col
 Sono i Criteria con la ricerca per esempio (`Example`), l'HQL di `session.createQuery` e le *named
 query* (`@NamedQuery`, `<query>` nei file hbm). Le differenze principali: maiuscole e minuscole non contano
 nemmeno nei nomi di classi e proprietà; i parametri sono solo per nome (`:nome`), e anche un testo fra apici
-scritto nella query arriva alla base come parametro. Come in HQL, un percorso col punto (`p.Categoria.Nome`) è una
-`inner join`: chi non ha il legato sparisce (prima del 2027-01-01 era una `left join`). La tabella intera, «In HQL e qui», è in
+scritto nella query arriva alla base come parametro. Come in Hibernate, un percorso col punto (`p.Categoria.Nome`, e
+`'Categoria.Nome'` nei criteri) è una `inner join`: chi non ha il legato sparisce (prima del 2027-01-01 era una `left join`). La tabella intera, «In HQL e qui», è in
 [dao-mappatura-e-query.md](../oggetti/dao-mappatura-e-query.md).
 
 ## I passi
@@ -44,8 +44,13 @@ scritto nella query arriva alla base come parametro. Come in HQL, un percorso co
    (`pcEqual`, `pcLess`…), `WhereBoolean`, `WhereNull`, `WhereNotNull`, e `AnyOf` per «o». In
    `dao/schedatecnicadao.pas`: `QueryFirst(TPspExample.Create(nil).WhereText('Nome', pcEqual, Nome))`. Un
    nome `'Legame.Proprietà'` attraversa un oggetto legato, e `Fetch('CategoriaLegata')` lo porta nella
-   stessa lettura (`TProdottoDao.PerTabella` in `dao/prodottodao.pas`). Qui la tabella legata è unita con una `left
-   join`: un prodotto senza categoria resta nell'elenco. Nel linguaggio di query, il passo dopo, no.
+   stessa lettura (`TProdottoDao.PerTabella` in `dao/prodottodao.pas`). Un criterio o un ordine attraverso il
+   legame toglie chi non ha il legato, come nel linguaggio di query (il passo dopo); `LeftJoin('CategoriaLegata')` lo
+   tiene, ed è per questo che in quell'elenco i prodotti senza categoria restano qualunque colonna ordini:
+
+   ```pascal
+     Esempio := TPspExample.Create(nil).LeftJoin('CategoriaLegata').Fetch('CategoriaLegata');
+   ```
 
 3. **Usare il linguaggio di query quando l'esempio non basta.** La forma è `[select …] from Classe [alias]
    [join …] [where …] [group by …] [having …] [order by …]`. `CreateQuery` è del DAO (la classe è la sua)

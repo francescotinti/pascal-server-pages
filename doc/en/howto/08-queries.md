@@ -10,8 +10,8 @@ At the end there are three ways to search: with an example object and criteria, 
 They are the Criteria with query by example (`Example`), the HQL of `session.createQuery` and the named
 queries (`@NamedQuery`, `<query>` in hbm files). The main differences: letter case does not matter, not
 even in class and property names; parameters are by name only (`:nome`), and even a quoted text
-written in the query reaches the database as a parameter. As in HQL, a dotted path (`p.Categoria.Nome`) is an
-`inner join`: a row without the linked object disappears (before 2027-01-01 it was a `left join`). The whole table, "In HQL and here", is in
+written in the query reaches the database as a parameter. As in Hibernate, a dotted path (`p.Categoria.Nome`, and
+`'Categoria.Nome'` in the criteria) is an `inner join`: a row without the linked object disappears (before 2027-01-01 it was a `left join`). The whole table, "In HQL and here", is in
 [dao-mapping-and-queries.md](../objects/dao-mapping-and-queries.md).
 
 ## The steps
@@ -44,8 +44,13 @@ written in the query reaches the database as a parameter. As in HQL, a dotted pa
    comparison (`pcEqual`, `pcLess`…), `WhereBoolean`, `WhereNull`, `WhereNotNull`, and `AnyOf` for "or". In
    `dao/schedatecnicadao.pas`: `QueryFirst(TPspExample.Create(nil).WhereText('Nome', pcEqual, Nome))`. A
    name `'Link.Property'` goes through a linked object, and `Fetch('CategoriaLegata')` brings it in the
-   same read (`TProdottoDao.PerTabella` in `dao/prodottodao.pas`). Here the linked table is joined with a `left
-   join`: a product with no category stays in the list. In the query language, the next step, it does not.
+   same read (`TProdottoDao.PerTabella` in `dao/prodottodao.pas`). A criterion or an order through the link
+   drops the rows with no linked object, as in the query language (the next step); `LeftJoin('CategoriaLegata')` keeps
+   them, and that is why in that list the products with no category stay whatever column orders it:
+
+   ```pascal
+     Esempio := TPspExample.Create(nil).LeftJoin('CategoriaLegata').Fetch('CategoriaLegata');
+   ```
 
 3. **Use the query language when the example is not enough.** The form is `[select …] from Class [alias]
    [join …] [where …] [group by …] [having …] [order by …]`. `CreateQuery` belongs to the DAO (the class is

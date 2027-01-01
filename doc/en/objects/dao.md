@@ -295,9 +295,9 @@ the key of the other, `order` (if needed) the property of the other class that o
   that has no row yet must be saved first (`Persist`), otherwise `Flush` refuses it.
 - Removing the object (`Remove`) removes its rows in the middle, not the items; removing an item does
   not remove the rows that name it.
-- Criteria, order and `Fetch` do not go through a list. They go through a linked object (`'Categoria.Nome'`), always with a
-  `left join`: a row with no linked object stays. In the query language the same path is an `inner join` instead, and that
-  row vanishes ([dao-mapping-and-queries.md](dao-mapping-and-queries.md), "Links and `join`").
+- Criteria, order and `Fetch` do not go through a list. They go through one or more linked objects (`'Categoria.Nome'`) with an
+  `inner join`, like the query language: a row with no linked object vanishes, unless the example says
+  `LeftJoin('Categoria')`. `Fetch` by itself drops no row ([dao-mapping-and-queries.md](dao-mapping-and-queries.md), "Links and `join`").
 
 In the bottega: the tags of a product (`TSchedaTecnica.Etichette`, `TSchedaTecnicaDao.ScriviEtichette`:
 the DAO changes the list and nothing else).

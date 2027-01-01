@@ -196,11 +196,8 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
   in SQLite non vale).
 - **Linguaggio di query verso HQL** (L1–L5, 2027-01-01, chiesto dall'utente; confronto e piano in
   `~/.cache/psp/hql/confronto-hql.md`). Scelte dell'assistente, da confermare:
-  - **i criteri del DAO restano `left join`** (`WhereText('Categoria.Nome', …)`, `OrderBy`, ricerca per esempio),
-    mentre nel linguaggio di query il percorso col punto è dal 2027-01-01 una `inner join` come in HQL (deciso
-    dall'utente). Lo stesso percorso dà quindi risultati diversi secondo come lo si scrive; in Hibernate anche i
-    criteri usano la join interna. Uniformarli è una tappa nella libreria, con l'elenco dell'area della bottega da
-    rivedere (ordina per categoria, e i prodotti senza categoria devono restare);
+  - `Fetch` da solo resta una `left join` (non toglie righe), mentre nei criteri di JPA `fetch` è interna; chi
+    ordina o filtra sullo stesso legame le toglie, salvo `LeftJoin`. Scelta dell'agente, tenuta;
   - `/` fra due interi è intera su tutte le basi (HQL fa come la base); `like` resta come la base, con `ilike`;
     senza `nulls first/last` l'ordine dei NULL è quello della base;
   - dopo un `update` o `delete` in blocco la sessione dimentica gli oggetti di quella tabella (Hibernate li

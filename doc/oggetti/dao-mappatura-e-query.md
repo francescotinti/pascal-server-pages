@@ -168,8 +168,9 @@ non c'è un «nullo» per dirlo. Per cercare proprio lo zero o il falso si aggiu
 | `WhereInteger`, `WhereText`, `WhereFloat`, `WhereDate`, `WhereDateTime` `(Proprietà, Confronto, Valore)` | un criterio in più; il confronto è `pcEqual`, `pcNotEqual`, `pcLess`, `pcLessOrEqual`, `pcGreater`, `pcGreaterOrEqual`, e per i testi `pcContains`, `pcStartsWith` |
 | `WhereBoolean(Proprietà, Valore)`, `WhereNull(Proprietà)`, `WhereNotNull(Proprietà)` | sì o no; colonna NULL o no |
 | `OrderBy('Nome')`, `OrderByDescending('Prezzo')` | l'ordine; più chiamate, più chiavi. In fondo va sempre la chiave della tabella, perché le pagine non si scambino le righe |
-| `'Categoria.Nome'` al posto di una proprietà | in un criterio (`WhereText('Categoria.Nome', pcEqual, 'Tè')`) o nell'ordine (`OrderBy('Categoria.Nome')`): la proprietà di un oggetto legato (`Reference`). La tabella legata è unita con una `left join`: chi non ha il legato resta nell'elenco, e `WhereNull('Categoria.Nome')` lo trova (nel linguaggio di query, come in HQL, lo stesso percorso è invece una `inner join`). Un legame solo (`A.B.C` è rifiutato), e non attraverso una lista |
-| `Fetch('Categoria')` | ogni riga trovata arriva col suo oggetto legato (`Reference`), letto nella stessa istruzione: è il «join fetch» di Hibernate, al posto di `LoadReferences` dopo la ricerca. Misurato il 2026-12-26 con la base sulla stessa macchina: nelle prime pagine di un elenco è dal 15 al 30% più rapido delle due letture; in pagine lontane (un `offset` grande) è più lento, perché l'unione si fa anche per le righe saltate; su un elenco intero i due modi si equivalgono. Chi non ha il legato resta con la proprietà vuota. Con `FindFiltered` ogni riga ha un oggetto suo; con `Query` (la sessione) le righe dello stesso legato ricevono lo stesso oggetto. Una lista (`Children`) non si legge così: `LoadChildrenOf` |
+| `'Categoria.Nome'` al posto di una proprietà | in un criterio (`WhereText('Categoria.Nome', pcEqual, 'Tè')`) o nell'ordine (`OrderBy('Categoria.Nome')`): la proprietà di un oggetto legato (`Reference`), anche a più passi (`'Categoria.Reparto.Nome'`), non attraverso una lista. La tabella legata è unita con una `inner join`, come in Hibernate e nel linguaggio di query: chi non ha il legato sparisce, anche se il nome è solo nell'ordine o in un gruppo di `AnyOf`. `'Categoria.Id'` e `'Categoria'` da solo (la chiave: `WhereNull('Categoria')`, che trova NULL e non zero: `EmptyIsNull`) guardano la colonna del legame e non tolgono nulla. La regola intera: [«I legami e le `join`»](#i-legami-e-le-join) |
+| `LeftJoin('Categoria')` | le righe che non hanno quel legato restano, e ciò che avrebbe è NULL: `LeftJoin('Categoria').WhereNull('Categoria.Nome')` le trova. Vale per ogni nome dell'esempio che passa per il legame (criteri, gruppi, ordine, `CountBy`, `SumOf`), in qualunque punto lo si scriva. Va sull'esempio, non sul gruppo dato ad `AnyOf`. Da solo non legge nulla: per avere anche l'oggetto `LeftJoin('Categoria').Fetch('Categoria')`. È `JoinType.LEFT` di Hibernate |
+| `Fetch('Categoria')` | ogni riga trovata arriva col suo oggetto legato (`Reference`), letto nella stessa istruzione: è il «join fetch» di Hibernate, al posto di `LoadReferences` dopo la ricerca. Misurato il 2026-12-26 con la base sulla stessa macchina: nelle prime pagine di un elenco è dal 15 al 30% più rapido delle due letture; in pagine lontane (un `offset` grande) è più lento, perché l'unione si fa anche per le righe saltate; su un elenco intero i due modi si equivalgono. Chi non ha il legato resta, con la proprietà vuota; ma con un criterio o un ordine attraverso lo stesso legame la join è una, quella interna: `Fetch('Categoria').OrderBy('Categoria.Nome')` toglie chi non ce l'ha (ci vuole anche `LeftJoin('Categoria')`). Con `FindFiltered` ogni riga ha un oggetto suo; con `Query` (la sessione) le righe dello stesso legato ricevono lo stesso oggetto. Una lista (`Children`) non si legge così: `LoadChildrenOf` |
 | `AnyOf(TPspExample.Create(nil).WhereText(…).WhereText(…))` | «o»: basta che valga uno dei criteri del gruppo; il gruppo intero è una condizione in più, in «e» con le altre (`(a or b) and c`). Più gruppi, più condizioni. Il gruppo porta solo criteri (anche attraverso un legame) e il suo `IgnoreCase`; vuoto non aggiunge nulla. È la `disjunction` di Hibernate |
 
 `TPspExample.Create(nil)` è un esempio senza oggetto: valgono solo i criteri. I metodi restituiscono
@@ -180,12 +181,12 @@ l'esempio, per scriverli in fila.
 | `FindFiltered(Esempio, Lista)` | le righe che somigliano all'esempio, nel suo ordine (`nil`: tutte) |
 | `FindSome(Esempio, DaSaltare, Quante, Lista)` | lo stesso, a pezzi |
 | `FindFirst(Esempio, Oggetto)` | la prima dentro l'oggetto; falso, e l'oggetto resta com'è, se non ce n'è |
-| `CountFiltered(Esempio)` | quante sono |
-| `CountBy(Esempio, 'Categoria.Nome', Conti)` | quante righe per ogni valore di una proprietà (anche attraverso un legame), senza leggerle: `Conti` è una `TList<TPspCount>`, ogni voce con `Text()` (il valore come testo), `Count` e `IsNull` (le righe che non hanno un valore: vengono per prime). È un `group by` |
+| `CountFiltered(Esempio)` | quante righe dà `FindFiltered` con lo stesso esempio: anche un ordine attraverso un legame, senza `LeftJoin`, toglie righe al conto |
+| `CountBy(Esempio, 'Categoria.Nome', Conti)` | quante righe per ogni valore di una proprietà (anche attraverso un legame), senza leggerle: `Conti` è una `TList<TPspCount>`, ogni voce con `Text()` (il valore come testo), `Count` e `IsNull` (le righe che non hanno un valore: vengono per prime). È un `group by`. Attraverso un legame chi non ha il legato non è contato, a meno di `LeftJoin('Categoria')` |
 | `SumOf(Esempio, 'PrezzoCent')`, `SumFloatOf(Esempio, 'Peso')` | la somma di una proprietà intera, o di un numero qualsiasi; zero se non c'è nessuna riga |
-| `FindForTable(Esempio, Tabella, Lista)` | una pagina per una `TPspTable` che ha già letto la richiesta (`ReadRequest`): scrive `Total` nella tabella, ordina per la colonna scelta da chi guarda (il nome della colonna della tabella è quello di una proprietà: `AddColumn('nome', …)`) e poi come dice l'esempio, prende le righe della pagina |
-| `DefaultOrder(Into)` (da ridefinire) | l'ordine di una ricerca che non ne chiede uno: `Into.OrderBy('Nome')`; senza, la chiave |
-| `SortProperty(Colonna)` (da ridefinire) | per `FindForTable`: la proprietà che ordina le righe quando chi guarda sceglie quella colonna della tabella. Senza, il nome della colonna è quello della proprietà; si ridefinisce quando la colonna mostra altro, per esempio un oggetto legato: `'categoria'` diventa `'CategoriaLegata.Nome'` (nella bottega: `TProdottoDao`) |
+| `FindForTable(Esempio, Tabella, Lista)` | una pagina per una `TPspTable` che ha già letto la richiesta (`ReadRequest`): scrive `Total` nella tabella, ordina per la colonna scelta da chi guarda (il nome della colonna della tabella è quello di una proprietà: `AddColumn('nome', …)`) e poi come dice l'esempio, prende le righe della pagina. Il totale è quello delle righe che l'elenco dà con quell'ordine (nella libreria `CountSorted`, il conto di `FindSorted`): se la colonna passa per un legame, chi non ha il legato non è né nell'elenco né nel totale, a meno di `LeftJoin` |
+| `DefaultOrder(Into)` (da ridefinire) | l'ordine di una ricerca che non ne chiede uno: `Into.OrderBy('Nome')`; senza, la chiave. Attraverso un legame toglie righe anche lui: `Into.LeftJoin('Categoria').OrderBy('Categoria.Nome')` non ne toglie (lì `LeftJoin` vale solo per quell'ordine, non per i criteri di chi cerca) |
+| `SortProperty(Colonna)` (da ridefinire) | per `FindForTable`: la proprietà che ordina le righe quando chi guarda sceglie quella colonna della tabella. Senza, il nome della colonna è quello della proprietà; si ridefinisce quando la colonna mostra altro, per esempio un oggetto legato: `'categoria'` diventa `'CategoriaLegata.Nome'` (nella bottega: `TProdottoDao`, con `LeftJoin('CategoriaLegata')` sull'esempio perché i prodotti senza categoria restino) |
 
 Un nome di proprietà che la classe non ha, o un criterio col valore di un altro tipo, è un errore di chi
 scrive (`EPspMapping`) detto alla prima ricerca. I nomi delle proprietà non entrano mai nell'SQL: diventano
@@ -305,8 +306,14 @@ la base in uso. Chi conosce HQL può cominciare dalla tabella «In HQL e qui», 
 
 ### I legami e le `join`
 
-> **Cambio di comportamento, 2027-01-01: un percorso col punto è una `inner join`, come in HQL.** Prima era una
-> `left join`, e un prodotto senza categoria restava fra i risultati; ora sparisce, dovunque il percorso sia scritto.
+> **Cambio di comportamento, 2027-01-01: un percorso col punto è una `inner join`, come in Hibernate.** La regola è una
+> sola, per il linguaggio di query e per i criteri del DAO. Prima era una `left join`, e un prodotto senza categoria
+> restava fra i risultati; ora sparisce, dovunque il percorso sia scritto.
+>
+> In un criterio già scritto si cercano `Where…('Categoria.Nome', …)` (anche `WhereNull` e dentro `AnyOf`),
+> `OrderBy('Categoria.Nome')`, l'ordine di `DefaultOrder`, una colonna di `SortProperty`, `CountBy`, `SumOf`. **Per
+> tenere le righe**: `LeftJoin('Categoria')` sull'esempio.
+>
 > In una query già scritta si cercano queste forme:
 >
 > - `p.Categoria.Nome is null`: non trova più chi non ha la categoria (`p.Categoria is null` sì);
@@ -317,7 +324,7 @@ la base in uso. Chi conosce HQL può cominciare dalla tabella «In HQL e qui», 
 > - `left join [fetch] p.Categoria` con `p.Categoria.Nome` altrove: il percorso è una seconda join, e la riga si perde;
 > - `update` e `delete` con un percorso in `set` o in `where`: quelle righe non si toccano.
 >
-> **Per tenere le righe** si scrive la join e si usa il suo alias: `from TProdotto p left join p.Categoria c where
+> **Per tenere le righe** in una query si scrive la join e si usa il suo alias: `from TProdotto p left join p.Categoria c where
 > c.Nome = :nome or p.Giacenza = 0 order by c.Nome`.
 
 - **Un percorso col punto** attraversa un oggetto legato, anche più d'uno (`p.Categoria.Nome`). È una **`inner
@@ -325,9 +332,11 @@ la base in uso. Chi conosce HQL può cominciare dalla tabella «In HQL e qui», 
   attraversato deve esserci, e più percorsi sullo stesso legame sono una join sola.
 - **Non fanno join, e la riga resta**: la chiave (`p.Categoria.id`), `p.Categoria is null`, `p.Categoria =
   :categoria`, `order by p.Categoria`, `count(p.Categoria)`. Guardano la colonna del legame, non la tabella della categoria.
-- **I criteri del DAO sono un'altra cosa**: `WhereText('Categoria.Nome', …)`, `OrderBy('Categoria.Nome')`, `Fetch` e la
-  ricerca per esempio restano una `left join`, e tengono le righe senza legame. Lo stesso percorso può quindi dare più
-  righe in un criterio che in una query.
+- **I criteri del DAO seguono la stessa regola**: `WhereText('Categoria.Nome', …)`, `OrderBy('Categoria.Nome')`, `AnyOf`,
+  `CountBy`, `SumOf` tolgono le righe senza il legato; `LeftJoin('Categoria')` le tiene, come qui la `left join` scritta.
+  `LeftJoin('Categoria.Reparto')` tiene chi non ha la categoria e chi ha una categoria senza reparto. `Fetch` da
+  solo non toglie righe (in Hibernate `root.fetch` è interna, se non si dice `JoinType.LEFT`), e l'oggetto
+  dell'esempio non fa mai join: contano solo le sue colonne.
 - **`join` scritta**: `[inner|left|right] join p.Legame alias [with|on condizione]`, su un oggetto legato, una
   lista, un molti a molti; la condizione può passare per altri legami (`left join r.Articoli a with
   a.Reparto.Nome = :nome`). Su una lista dà una riga per elemento: per non avere doppioni `select distinct s

@@ -297,9 +297,9 @@ la chiave dell'altra, `order` (se serve) la proprietà dell'altra classe che ord
   che non ha ancora una riga va salvato prima (`Persist`), altrimenti `Flush` lo rifiuta.
 - Togliere l'oggetto (`Remove`) toglie le sue righe di mezzo, non gli elementi; togliere un elemento
   non toglie le righe che lo nominano.
-- Criteri, ordine e `Fetch` non attraversano una lista. Attraversano un oggetto legato (`'Categoria.Nome'`), sempre con una
-  `left join`: chi non ha il legato resta. Nel linguaggio di query lo stesso percorso è invece una `inner join`, e chi non
-  ce l'ha sparisce ([dao-mappatura-e-query.md](dao-mappatura-e-query.md), «I legami e le `join`»).
+- Criteri, ordine e `Fetch` non attraversano una lista. Attraversano uno o più oggetti legati (`'Categoria.Nome'`) con
+  una `inner join`, come il linguaggio di query: chi non ha il legato sparisce, a meno che l'esempio dica
+  `LeftJoin('Categoria')`. `Fetch` da solo non toglie righe ([dao-mappatura-e-query.md](dao-mappatura-e-query.md), «I legami e le `join`»).
 
 Nella bottega: le etichette di un prodotto (`TSchedaTecnica.Etichette`, `TSchedaTecnicaDao.ScriviEtichette`:
 il DAO cambia la lista e nient'altro).

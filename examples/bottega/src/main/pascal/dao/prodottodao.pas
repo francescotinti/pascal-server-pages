@@ -34,8 +34,8 @@ type
   public
     { Una pagina per la tabella dell'area (che ha già letto la richiesta): tutti i prodotti, anche
       fuori vendita, ognuno con la sua categoria (una lettura sola: Fetch). L'ordine per categoria
-      passa attraverso il legame; per prezzo vale quello di listino, che la colonna mostra. Il
-      totale va nella tabella. }
+      passa attraverso il legame, e chi non ha una categoria resta (LeftJoin); per prezzo vale quello
+      di listino, che la colonna mostra. Il totale va nella tabella. }
     procedure PerTabella(Tabella: TPspTable; Righe: TList<TPspBean>);
     { I prodotti in vendita con quei numeri, nell'ordine dei numeri: una lettura sola. }
     procedure ConNumeri(Numeri: TList<Int>; Elenco: TElenco);
@@ -118,7 +118,8 @@ var
 begin
   { le proprietà calcolate vogliono il giorno anche qui }
   Sessione();
-  Esempio := TPspExample.Create(nil).Fetch('CategoriaLegata');
+  { LeftJoin: un prodotto senza categoria resta nell'elenco, e nel totale, anche ordinando per categoria }
+  Esempio := TPspExample.Create(nil).LeftJoin('CategoriaLegata').Fetch('CategoriaLegata');
   { dentro una categoria, per nome }
   if Tabella.SortColumn = 'categoria' then
     Esempio.OrderBy('Nome');

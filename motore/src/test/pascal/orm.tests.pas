@@ -27,6 +27,8 @@ type
     procedure FailingWork;
   protected
     function NewEntity: TPspBean; override;
+    { la colonna «reparto» di una tabella mostra il nome del reparto }
+    function SortProperty(const Column: string): string; override;
   public
     { ciò che RenameInTransaction ha trovato cercando dentro la transazione }
     FoundInside: Int;
@@ -96,7 +98,7 @@ type
     function QueryProblem(Dao: TPspEntityDao; const Text: string): string;
     function LinkedNames(Department: TReparto): string;
     function Keys(Dao: TArticoloDao; Example: TPspExample): string;
-    function SearchProblem(Dao: TArticoloDao; Example: TPspExample): string;
+    function SearchProblem(Dao: TPspEntityDao; Example: TPspExample): string;
   protected
     procedure SetUp; override;
     procedure TearDown; override;
@@ -163,6 +165,14 @@ end;
 function TLegatoDao.NewEntity: TPspBean;
 begin
   Result := TArticoloLegato.Create();
+end;
+
+function TLegatoDao.SortProperty(const Column: string): string;
+begin
+  if Column = 'reparto' then
+    Result := 'Reparto.Nome'
+  else
+    Result := Column;
 end;
 
 function TRepartoDao.NewEntity: TPspBean;
@@ -1811,7 +1821,7 @@ begin
   AssertEquals(Found.Count, Int(Dao.CountFiltered(Example)));
 end;
 
-function TOrmTests.SearchProblem(Dao: TArticoloDao; Example: TPspExample): string;
+function TOrmTests.SearchProblem(Dao: TPspEntityDao; Example: TPspExample): string;
 begin
   Result := '';
   try
@@ -2039,6 +2049,20 @@ var
   Beans: TPspBeanRegistry;
   Found: TList<TPspRow>;
   Classes, Script: TList<String>;
+  Table: TPspTable;
+  Example: TPspExample;
+  Attempt: Int;
+
+  { I nomi degli articoli di una lista, in fila. }
+  function NamesOf(Articles: TList<TPspBean>): string;
+  var
+    Position: Int;
+  begin
+    Result := '';
+    for Position := 0 to Articles.Count - 1 do
+      Result := Result + TArticoloLegato(Articles[Position]).Nome + ';';
+  end;
+
 begin
   PspResetMappings();
   AssertEquals('', Loaded('<entity class="TArticoloLegato"><query name="delReparto">from TArticoloLegato a where a.Reparto.Nome = :nome</query></entity>'));
@@ -2146,8 +2170,13 @@ begin
     Seen := Seen + TArticoloLegato(All[Index]).Nome + ';';
   AssertEquals('Chiodi;Burro;Latte;Pane;', Seen);
   AssertEquals(1, Int(Linked.CountFiltered(TPspExample.Create(nil).WhereText('Reparto.Nome', pcContains, '2'))));
-  { l'articolo senza reparto c'è (left join), e lo si può chiedere }
-  AssertEquals(1, Int(Linked.CountFiltered(TPspExample.Create(nil).WhereNull('Reparto.Nome'))));
+  { l'articolo senza reparto non c'è (inner join, come in Hibernate); con LeftJoin c'è, e lo si può chiedere }
+  AssertEquals(0, Int(Linked.CountFiltered(TPspExample.Create(nil).WhereNull('Reparto.Nome'))));
+  AssertEquals(1, Int(Linked.CountFiltered(TPspExample.Create(nil).LeftJoin('Reparto').WhereNull('Reparto.Nome'))));
+  { il legame da solo e la chiave del legato sono la colonna dell'articolo: nessuna join, nessuna riga persa }
+  AssertEquals(1, Int(Linked.CountFiltered(TPspExample.Create(nil).WhereInteger('Reparto', pcEqual, 0))));
+  AssertEquals(1, Int(Linked.CountFiltered(TPspExample.Create(nil).WhereInteger('Reparto.Id', pcEqual, 2))));
+  AssertEquals(5, Int(Linked.CountFiltered(TPspExample.Create(nil).OrderBy('Reparto.Id'))));
   Message := '';
   try
     Linked.FindFiltered(TPspExample.Create(nil).WhereText('Reparto.Articoli.Nome', pcEqual, 'x'), TList<TPspBean>.Create());
@@ -2155,7 +2184,8 @@ begin
     on E: EPspMapping do
       Message := E.Message;
   end;
-  AssertEquals('TLegatoDao: criterio: «Reparto.Articoli.Nome» attraversa più di un legame: se ne segue uno solo', Message);
+  { più passi sono ammessi, ma non attraverso una lista }
+  AssertEquals('TLegatoDao: criterio: «Reparto.Articoli.Nome» attraversa la lista «Articoli»: si attraversa solo un oggetto legato (Reference)', Message);
   { Fetch: il reparto arriva con ogni articolo, nella stessa istruzione; chi non ne ha resta senza }
   All := TList<TPspBean>.Create();
   Linked.FindFiltered(TPspExample.Create(nil).Fetch('Reparto').OrderBy('Nome'), All);
@@ -2166,6 +2196,49 @@ begin
     else
       Seen := Seen + TArticoloLegato(All[Index]).Nome + '=' + TArticoloLegato(All[Index]).Reparto.Nome + ';';
   AssertEquals('Burro=Reparto 1;Chiodi=Reparto 2;Latte=Reparto 1;Pane=Reparto 1;Senza reparto=-;', Seen);
+  { Fetch con un ordine attraverso lo stesso legame: la join è una, quella interna; con LeftJoin chi non ha il reparto resta }
+  All := TList<TPspBean>.Create();
+  Linked.FindFiltered(TPspExample.Create(nil).Fetch('Reparto').OrderByDescending('Reparto.Nome').OrderBy('Nome'), All);
+  AssertEquals('Chiodi;Burro;Latte;Pane;', NamesOf(All));
+  All := TList<TPspBean>.Create();
+  Linked.FindFiltered(TPspExample.Create(nil).LeftJoin('Reparto').Fetch('Reparto').OrderByDescending('Reparto.Nome').OrderBy('Nome'), All);
+  AssertEquals(5, All.Count);
+  { una pagina per una tabella ordinata per una colonna del legame: il totale è quello delle righe che l'elenco
+    dà, nei due versi e con una pagina sola o più d'una; con LeftJoin sono tutte }
+  for Attempt := 0 to 7 do
+  begin
+    Table := TPspTable.Create();
+    if Attempt mod 2 = 0 then
+      Table.Setup('/legati', 10)
+    else
+      Table.Setup('/legati', 2);
+    Table.AddColumn('nome', 'Nome', True);
+    Table.AddColumn('reparto', 'Reparto', True);
+    All := TList<TPspBean>.Create();
+    Index := 1;
+    repeat
+      Example := TPspExample.Create(nil).Fetch('Reparto').OrderBy('Nome');
+      if Attempt >= 4 then
+        Example.LeftJoin('Reparto');
+      Table.Choose('reparto', (Attempt div 2) mod 2 = 1, Index);
+      Linked.FindForTable(Example, Table, All);
+      Index := Index + 1;
+    until Index > Table.Pages;
+    if Attempt >= 4 then
+      AssertEquals('5|5', IntToStr(Table.Total) + '|' + IntToStr(All.Count))
+    else if Attempt < 2 then
+      AssertEquals('4|Burro;Latte;Pane;Chiodi;', IntToStr(Table.Total) + '|' + NamesOf(All))
+    else
+      AssertEquals('4|Chiodi;Burro;Latte;Pane;', IntToStr(Table.Total) + '|' + NamesOf(All));
+  end;
+  { per una colonna della classe non si perde nessuno, neanche senza LeftJoin }
+  Table.Choose('nome', False, 1);
+  All := TList<TPspBean>.Create();
+  Linked.FindForTable(TPspExample.Create(nil).Fetch('Reparto'), Table, All);
+  AssertEquals('5|Burro;Chiodi;', IntToStr(Table.Total) + '|' + NamesOf(All));
+  { LeftJoin vuole un oggetto legato che c'è }
+  AssertEquals('TLegatoDao: LeftJoin: «Vicini»: la classe TArticoloLegato non ha un oggetto legato «Vicini» (si dichiara con Reference)',
+    SearchProblem(Linked, TPspExample.Create(nil).LeftJoin('Vicini')));
   Message := '';
   try
     Departments_.FindFiltered(TPspExample.Create(nil).Fetch('Articoli'), TList<TPspBean>.Create());
@@ -2189,10 +2262,17 @@ begin
     on E: EPspMapping do
       Message := E.Message;
   end;
-  AssertEquals('TLegatoDao: un gruppo di alternative (AnyOf) porta solo criteri: niente esempio, ordine, Fetch o altri gruppi', Message);
-  { proiezioni: quanti articoli per reparto (chi non ne ha, per primo), e le somme }
+  AssertEquals('TLegatoDao: un gruppo di alternative (AnyOf) porta solo criteri: niente esempio, ordine, Fetch, LeftJoin o altri gruppi', Message);
+  AssertEquals(Message, SearchProblem(Linked, TPspExample.Create(nil).AnyOf(TPspExample.Create(nil).LeftJoin('Reparto'))));
+  { proiezioni: quanti articoli per reparto (chi non ne ha non c'è; con LeftJoin c'è, per primo), e le somme }
   Counts := TList<TPspCount>.Create();
   Linked.CountBy(nil, 'Reparto.Nome', Counts);
+  Seen := '';
+  for Index := 0 to Counts.Count - 1 do
+    Seen := Seen + Counts[Index].Text() + '=' + IntToStr(Counts[Index].Count) + ';';
+  AssertEquals('Reparto 1=3;Reparto 2=1;', Seen);
+  Counts := TList<TPspCount>.Create();
+  Linked.CountBy(TPspExample.Create(nil).LeftJoin('Reparto'), 'Reparto.Nome', Counts);
   Seen := '';
   for Index := 0 to Counts.Count - 1 do
     if Counts[Index].IsNull then
@@ -2584,11 +2664,17 @@ begin
   Found := TList<TPspBean>.Create();
   Linked.CreateQuery('from TArticoloLegato a left join a.Reparto r order by r.Nome, a.id').List(Found);
   AssertEquals(5, Found.Count);
-  { e resta coi criteri del DAO, che sono una left join }
+  { la regola è la stessa coi criteri del DAO: sparisce, e con LeftJoin resta }
   Found := TList<TPspBean>.Create();
   Linked.FindFiltered(TPspExample.Create(nil).OrderBy('Reparto.Nome'), Found);
+  AssertEquals(4, Found.Count);
+  AssertEquals(4, Int(Linked.CountFiltered(TPspExample.Create(nil).OrderBy('Reparto.Nome'))));
+  AssertEquals(1, Int(Linked.CountFiltered(TPspExample.Create(nil)
+    .AnyOf(TPspExample.Create(nil).WhereText('Reparto.Nome', pcEqual, 'Reparto 2').WhereInteger('Posto', pcEqual, 0)))));
+  Found := TList<TPspBean>.Create();
+  Linked.FindFiltered(TPspExample.Create(nil).LeftJoin('Reparto').OrderBy('Reparto.Nome'), Found);
   AssertEquals(5, Found.Count);
-  AssertEquals(2, Int(Linked.CountFiltered(TPspExample.Create(nil)
+  AssertEquals(2, Int(Linked.CountFiltered(TPspExample.Create(nil).LeftJoin('Reparto')
     .AnyOf(TPspExample.Create(nil).WhereText('Reparto.Nome', pcEqual, 'Reparto 2').WhereInteger('Posto', pcEqual, 0)))));
   { ---- più query messe insieme: di valori, e di oggetti (quelli della sessione) ---- }
   Rows := TList<TPspRow>.Create();

@@ -1020,7 +1020,7 @@ end;
 { Prodotti e foto dall'amministrazione. }
 procedure TBottegaLiveTests.ProductsAndPhotos;
 var
-  Images, Turned, Lossy, Straight, GoodOriginal, Script, Orphan: string;
+  Images, Turned, Lossy, Straight, GoodOriginal, Script, Orphan, Total: string;
   Shop: TTestResponse;
   Index, ExitCode: Int;
 begin
@@ -1041,8 +1041,11 @@ begin
   Self.ExpectEquals('3,50 €', TextBetween(FVisitor.Get('admin/prodotti?o=prezzo').Between('<tbody>', '</tr>'), 'class="numero">', '</td>'),
     'il prezzo più basso in cima');
   { un prodotto senza categoria (NULL: un numero che non c'è la base non lo accetta più, migrazione 019):
-    l'elenco lo mostra lo stesso, con la cella vuota (la tabella delle categorie è unita con una left join), e ordinando per categoria viene per primo }
+    l'elenco lo mostra lo stesso, con la cella vuota (TProdottoDao.PerTabella dice LeftJoin), ordinando per
+    categoria viene per primo, e il totale lo conta qualunque colonna ordini }
   Self.Check('prodotti: chi non ha una categoria resta nell''elenco');
+  Total := FirstMatch(FVisitor.Get('admin/prodotti?o=categoria').Body, '[0-9]+ prodotti, pagina 1 di [0-9]+');
+  Self.Expect(Total <> '', 'nell''elenco non c''è il totale dei prodotti');
   Script := FDataFolder + '/senza-categoria.py';
   PutFile(Script, 'import sqlite3, sys' + #10
     + 'base = sqlite3.connect(sys.argv[1], timeout=5)' + #10
@@ -1054,7 +1057,11 @@ begin
   Shop := FVisitor.Get('admin/prodotti?o=categoria');
   Self.ExpectEquals('<tr><td>' + Orphan + '</td><td></td>', Copy(Shop.Between('<tbody>', '</tr>'), 0, Length('<tr><td>' + Orphan + '</td><td></td>')),
     'la prima riga: il prodotto senza categoria, con la cella vuota');
-  Shop.ExpectCount('>Modifica</a>', 20).ExpectText(' prodotti, pagina 1 di ');
+  Shop.ExpectCount('>Modifica</a>', 20).ExpectText('>' + Total + '.<');
+  FVisitor.Get('admin/prodotti?o=categoria&d=giu').ExpectText('>' + Total + '.<');
+  FVisitor.Get('admin/prodotti?o=nome').ExpectText('>' + Total + '.<');
+  FVisitor.Get('admin/prodotti?o=prezzo').ExpectText('>' + Total + '.<');
+  FVisitor.Get('admin/prodotti?o=giacenza').ExpectText('>' + Total + '.<');
   { e torna com'era: le pagine del negozio lo vogliono con la sua categoria }
   CommandOutput(['python3', Script, FTotpBase], ExitCode);
   Self.ExpectEquals('Cancelleria', TextBetween(FVisitor.Get('admin/prodotti?o=categoria').Between('<tbody>', '</tr>'), '</td><td>', '</td>'),

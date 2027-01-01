@@ -168,8 +168,9 @@ as an example. If the example has the key, only the key counts.
 | `WhereInteger`, `WhereText`, `WhereFloat`, `WhereDate`, `WhereDateTime` `(Property, Compare, Value)` | one more criterion; the comparison is `pcEqual`, `pcNotEqual`, `pcLess`, `pcLessOrEqual`, `pcGreater`, `pcGreaterOrEqual`, and for texts `pcContains`, `pcStartsWith` |
 | `WhereBoolean(Property, Value)`, `WhereNull(Property)`, `WhereNotNull(Property)` | yes or no; NULL column or not |
 | `OrderBy('Nome')`, `OrderByDescending('Prezzo')` | the order; more calls, more sort keys. The key of the table always goes last, so that pages do not swap rows |
-| `'Categoria.Nome'` in place of a property | in a criterion (`WhereText('Categoria.Nome', pcEqual, 'Tè')`) or in the order (`OrderBy('Categoria.Nome')`): the property of a linked object (`Reference`). The linked table is joined with a `left join`: a row with no linked object stays in the list, and `WhereNull('Categoria.Nome')` finds it (in the query language, as in HQL, the same path is an `inner join` instead). One link only (`A.B.C` is refused), and not through a list |
-| `Fetch('Categoria')` | each row found comes with its linked object (`Reference`), read in the same statement: Hibernate's "join fetch", in place of `LoadReferences` after the search. Measured on 2026-12-26 with the database on the same machine: on the first pages of a list it is 15 to 30% quicker than the two reads; on far pages (a large `offset`) it is slower, because the join is done for the skipped rows too; on a whole list the two ways are about the same. A row with no linked object keeps the property empty. With `FindFiltered` each row has an object of its own; with `Query` (the session) the rows of the same linked object receive the same object. A list (`Children`) is not read this way: `LoadChildrenOf` |
+| `'Categoria.Nome'` in place of a property | in a criterion (`WhereText('Categoria.Nome', pcEqual, 'Tè')`) or in the order (`OrderBy('Categoria.Nome')`): the property of a linked object (`Reference`), several steps too (`'Categoria.Reparto.Nome'`), not through a list. The linked table is joined with an `inner join`, as in Hibernate and in the query language: a row with no linked object disappears, even if the name is only in the order or in a group of `AnyOf`. `'Categoria.Id'`, and `'Categoria'` alone (the key: `WhereNull('Categoria')`, which finds NULL and not zero: `EmptyIsNull`), look at the column of the link and drop nothing. The whole rule: ["Links and `join`"](#links-and-join) |
+| `LeftJoin('Categoria')` | the rows with no such linked object stay, and what it would have is NULL: `LeftJoin('Categoria').WhereNull('Categoria.Nome')` finds them. It holds for every name of the example that goes through the link (criteria, groups, order, `CountBy`, `SumOf`), wherever it is written. It goes on the example, not on the group given to `AnyOf`. By itself it reads nothing: to have the object too, `LeftJoin('Categoria').Fetch('Categoria')`. It is Hibernate's `JoinType.LEFT` |
+| `Fetch('Categoria')` | each row found comes with its linked object (`Reference`), read in the same statement: Hibernate's "join fetch", in place of `LoadReferences` after the search. Measured on 2026-12-26 with the database on the same machine: on the first pages of a list it is 15 to 30% quicker than the two reads; on far pages (a large `offset`) it is slower, because the join is done for the skipped rows too; on a whole list the two ways are about the same. A row with no linked object stays, with the property empty; but with a criterion or an order through the same link there is one join, the inner one: `Fetch('Categoria').OrderBy('Categoria.Nome')` drops the rows without it (`LeftJoin('Categoria')` is needed too). With `FindFiltered` each row has an object of its own; with `Query` (the session) the rows of the same linked object receive the same object. A list (`Children`) is not read this way: `LoadChildrenOf` |
 | `AnyOf(TPspExample.Create(nil).WhereText(…).WhereText(…))` | "or": one of the criteria of the group is enough; the whole group is one more condition, in "and" with the others (`(a or b) and c`). More groups, more conditions. The group carries criteria only (through a link too) and its own `IgnoreCase`; an empty one adds nothing. Hibernate's `disjunction` |
 
 `TPspExample.Create(nil)` is an example without an object: only the criteria count. The methods return the
@@ -180,12 +181,12 @@ example, to write them in a row.
 | `FindFiltered(Example, List)` | the rows that resemble the example, in its order (`nil`: all) |
 | `FindSome(Example, ToSkip, HowMany, List)` | the same, in pieces |
 | `FindFirst(Example, Object)` | the first one into the object; false, and the object stays as it is, if there is none |
-| `CountFiltered(Example)` | how many there are |
-| `CountBy(Example, 'Categoria.Nome', Counts)` | how many rows for each value of a property (through a link too), without reading them: `Counts` is a `TList<TPspCount>`, each entry with `Text()` (the value as text), `Count` and `IsNull` (the rows with no value: they come first). It is a `group by` |
+| `CountFiltered(Example)` | how many rows `FindFiltered` gives for the same example: an order through a link, without `LeftJoin`, drops rows from the count too |
+| `CountBy(Example, 'Categoria.Nome', Counts)` | how many rows for each value of a property (through a link too), without reading them: `Counts` is a `TList<TPspCount>`, each entry with `Text()` (the value as text), `Count` and `IsNull` (the rows with no value: they come first). It is a `group by`. Through a link a row with no linked object is not counted, unless there is `LeftJoin('Categoria')` |
 | `SumOf(Example, 'PrezzoCent')`, `SumFloatOf(Example, 'Peso')` | the sum of an integer property, or of any number; zero when there is no row |
-| `FindForTable(Example, Table, List)` | a page for a `TPspTable` that has already read the request (`ReadRequest`): writes `Total` into the table, orders by the column chosen by the viewer (the name of the table column is that of a property: `AddColumn('nome', …)`) and then as the example says, takes the rows of the page |
-| `DefaultOrder(Into)` (to override) | the order of a search that does not ask for one: `Into.OrderBy('Nome')`; without it, the key |
-| `SortProperty(Column)` (to override) | for `FindForTable`: the property that orders the rows when the viewer picks that column of the table. Without it, the name of the column is that of the property; override it when the column shows something else, for instance a linked object: `'categoria'` becomes `'CategoriaLegata.Nome'` (in the bottega: `TProdottoDao`) |
+| `FindForTable(Example, Table, List)` | a page for a `TPspTable` that has already read the request (`ReadRequest`): writes `Total` into the table, orders by the column chosen by the viewer (the name of the table column is that of a property: `AddColumn('nome', …)`) and then as the example says, takes the rows of the page. The total is that of the rows the list gives in that order (in the library `CountSorted`, the count of `FindSorted`): if the column goes through a link, a row with no linked object is neither in the list nor in the total, unless there is `LeftJoin` |
+| `DefaultOrder(Into)` (to override) | the order of a search that does not ask for one: `Into.OrderBy('Nome')`; without it, the key. Through a link it drops rows as well: `Into.LeftJoin('Categoria').OrderBy('Categoria.Nome')` does not (there `LeftJoin` holds for that order only, not for the criteria of who searches) |
+| `SortProperty(Column)` (to override) | for `FindForTable`: the property that orders the rows when the viewer picks that column of the table. Without it, the name of the column is that of the property; override it when the column shows something else, for instance a linked object: `'categoria'` becomes `'CategoriaLegata.Nome'` (in the bottega: `TProdottoDao`, with `LeftJoin('CategoriaLegata')` on the example so that the products with no category stay) |
 
 A property name the class does not have, or a criterion with a value of another type, is a mistake of the
 writer (`EPspMapping`) reported at the first search. Property names never enter the SQL: they become the
@@ -304,9 +305,15 @@ section.
 
 ### Links and `join`
 
-> **Change of behaviour, 2027-01-01: a dotted path is an `inner join`, as in HQL.** Before it was a `left join`, and a
-> product with no category stayed among the results; now it vanishes, wherever the path is written. In a query
-> already written look for these forms:
+> **Change of behaviour, 2027-01-01: a dotted path is an `inner join`, as in Hibernate.** The rule is one, for the
+> query language and for the criteria of the DAO. Before it was a `left join`, and a product with no category stayed
+> among the results; now it vanishes, wherever the path is written.
+>
+> In a criterion already written look for `Where…('Categoria.Nome', …)` (`WhereNull` too, and inside `AnyOf`),
+> `OrderBy('Categoria.Nome')`, the order of `DefaultOrder`, a column of `SortProperty`, `CountBy`, `SumOf`. **To keep the
+> rows**: `LeftJoin('Categoria')` on the example.
+>
+> In a query already written look for these forms:
 >
 > - `p.Categoria.Nome is null`: it no longer finds who has no category (`p.Categoria is null` does);
 > - a path in a branch of an `or`, inside `not`, `<>`, `not in`, `coalesce`, `case`, or in
@@ -316,7 +323,7 @@ section.
 > - `left join [fetch] p.Categoria` with `p.Categoria.Nome` elsewhere: the path is a second join, and the row is lost;
 > - `update` and `delete` with a path in `set` or in `where`: those rows are not touched.
 >
-> **To keep the rows** write the join and use its alias: `from TProdotto p left join p.Categoria c where
+> **To keep the rows** in a query write the join and use its alias: `from TProdotto p left join p.Categoria c where
 > c.Nome = :nome or p.Giacenza = 0 order by c.Nome`.
 
 - **A dotted path** crosses a linked object, more than one too (`p.Categoria.Nome`). It is an **`inner join`**
@@ -324,9 +331,11 @@ section.
   there, and several paths on the same link are a single join.
 - **These make no join, and the row stays**: the key (`p.Categoria.id`), `p.Categoria is null`, `p.Categoria =
   :categoria`, `order by p.Categoria`, `count(p.Categoria)`. They look at the column of the link, not at the table of the category.
-- **The criteria of the DAO are another matter**: `WhereText('Categoria.Nome', …)`, `OrderBy('Categoria.Nome')`, `Fetch` and
-  the search by example stay a `left join`, and keep the rows with no link. So the same path can give more rows in
-  a criterion than in a query.
+- **The criteria of the DAO follow the same rule**: `WhereText('Categoria.Nome', …)`, `OrderBy('Categoria.Nome')`, `AnyOf`,
+  `CountBy`, `SumOf` drop the rows with no linked object; `LeftJoin('Categoria')` keeps them, as the written `left join` does
+  here. `LeftJoin('Categoria.Reparto')` keeps who has no category and who has a category with no department. `Fetch` by
+  itself drops no row (in Hibernate `root.fetch` is an inner one, unless it is told `JoinType.LEFT`), and the
+  object of the example never joins: only its columns count.
 - **`join` written out**: `[inner|left|right] join p.Link alias [with|on condition]`, on a linked object, a
   list, a many-to-many; the condition can go through other links (`left join r.Articoli a with
   a.Reparto.Nome = :nome`). On a list it gives a row per item: to avoid duplicates `select distinct s from
