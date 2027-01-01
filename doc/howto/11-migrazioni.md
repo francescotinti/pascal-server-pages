@@ -103,8 +103,19 @@ tabelle è l'`hbm2ddl.auto=validate` di Hibernate; l'`update` non c'è: ciò che
    server confronta ogni classe conservata con la base: una tabella o una colonna che manca ferma l'avvio.
    `--schema=NOME` scrive le `create table` e le `alter table … add column` che mancano e esce (esito 0 se
    non manca nulla, 1 se ha scritto istruzioni). Non applica nulla: il testo si legge, si corregge
-   (lunghezze, `not null`, `unique`, chiavi esterne: la mappatura non li conosce) e si salva a mano come
-   file col numero successivo.
+   (valori predefiniti, indici a scelta, `unique` su più colonne: la mappatura non li conosce) e si salva a
+   mano come file col numero successivo.
+   Lunghezze e vincoli ci sono se la classe li dichiara, nel metodo `Mapping` (`Length`, `NotNull`, `Unique`,
+   `ForeignKey`) o nel file del sito:
+
+   | In Hibernate | Nel file del sito |
+   |---|---|
+   | `@Column(length = 80, nullable = false, unique = true)` | `<property name="Nome" length="80" not-null="true" unique="true"/>` |
+   | `@JoinColumn(foreignKey = @ForeignKey(…))` | `<reference property="Categoria" by="CategoriaId" foreign-key="true"/>` |
+
+   Hibernate crea sempre le chiavi esterne; qui sono a richiesta. Un `not null` su una colonna aggiunta a
+   una tabella che c'è già esce come commento `-- …`: dice che cosa eseguire dopo aver dato un valore alle
+   righe. Nessuno dei vincoli è controllato prima di scrivere: è la base che rifiuta.
 
 8. **Un sito su più server: una cartella per server.** I file SQL non sono gli stessi dappertutto (le chiavi
    che si numerano da sole si scrivono in un modo su SQLite, in un altro su PostgreSQL, in un altro su

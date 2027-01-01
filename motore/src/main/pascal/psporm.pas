@@ -381,8 +381,10 @@ function PspEntitySession(Db: TPspDbSession): TPspEntitySession;
 { Lo schema dalle classi (in Hibernate: SchemaExport, hbm2ddl): le istruzioni che creano le tabelle
   di quelle classi nella base Database della sessione, nel dialetto di quella base. Le scrive e
   basta: eseguirle, e quando, lo decide chi chiama (una base di prova, la bozza di una migrazione).
-  Tabelle, tabelle di mezzo dei molti a molti, un indice per ogni colonna di un legame; nessuna
-  lunghezza, unique, not null, valore predefinito o chiave esterna: la mappatura non li conosce. }
+  Tabelle, tabelle di mezzo dei molti a molti, un indice per ogni colonna di un legame; lunghezze,
+  not null, unique e chiavi esterne dove la mappatura li dichiara (Length, NotNull, Unique,
+  ForeignKey). Non i valori predefiniti, gli indici a scelta, un unique su più colonne: la mappatura
+  non li conosce. }
 function PspSchemaScript(Db: TPspDbSession; const Database: string; TypeNames: TList<String>): TList<String>;
 
 { Le associazioni di un piano guardate fino in fondo: la classe legata esiste, ha una tabella, e

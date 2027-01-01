@@ -172,7 +172,18 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
   MySQL una colonna `text` non può essere `unique` senza lunghezza); gli interi `bigint` fuori da
   SQLite; i Boolean `integer`; ogni colonna tranne la chiave accetta NULL; un indice per ogni colonna
   di un legame, nessuna chiave esterna. Nessun sito d'esempio lo usa: è provato nei test (tabelle
-  create dalle istruzioni sulle quattro basi, poi DAO, sessione e query sopra).
+  create dalle istruzioni sulle quattro basi, poi DAO, sessione e query sopra). Da H6d tutto questo vale
+  per chi non dichiara nulla.
+- **Lunghezze e vincoli nella mappatura** (H6d, 2027-01-01; scelte dell'assistente, da confermare): valgono
+  solo per lo schema e la bozza, l'ORM non controlla prima di scrivere (in Hibernate `nullable = false` è
+  controllato anche prima); le chiavi esterne sono a richiesta (`ForeignKey`, `foreign-key="true"`), mentre
+  Hibernate le crea sempre; senza `on delete`; su MySQL un testo `unique` senza lunghezza è
+  `varchar(190)`; su SQLite la lunghezza è solo scritta; nella bozza `not null` su una colonna aggiunta è
+  un commento in inglese; nel file del sito `false` non toglie ciò che dice la classe, `<version>` e
+  `<column>` non hanno gli attributi, `<id>` non ha `unique`; un legame riscritto nel file perde la chiave
+  esterna detta dalla classe (come la cascata). Fuori: valori predefiniti, indici dichiarati, `unique` su
+  più colonne, precisione dei numeri. Le lunghezze della mappatura e il `max-length` delle regole dei
+  moduli (`Rules`) si dichiarano in due posti, senza che l'uno sappia dell'altro.
 - **Costo rimasto dell'ORM nel negozio** (profilo con PDR del 2026-12-28, `HISTORY.md`), fatto
   il primo candidato (i più venduti della home con una lettura sola: home da −13% a −5% con una
   connessione, da −5% a +2% con 24). Le istruzioni preparate tenute da parte sono un piano approvato («Che

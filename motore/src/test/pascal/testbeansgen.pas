@@ -989,6 +989,149 @@ begin
 end;
 
 type
+  TTessera_Object = class(TPspBeanObject)
+  public
+    function HasMember(const Member: string): Boolean; override;
+    function Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue; override;
+  end;
+
+  TTessera_Class = class(TPspBeanClass)
+  public
+    function TypeName: string; override;
+    function NewBean: TPspBean; override;
+    function Wrap(Bean: TPspBean): TPspBeanObject; override;
+    function Declarations: string; override;
+    function Nested: string; override;
+    function Child(Bean: TPspBean; const Name: string): TPspBean; override;
+    procedure SetChild(Bean: TPspBean; const Name: string; Value: TPspBean); override;
+    function ItemCount(Bean: TPspBean; const Name: string): Int; override;
+    function Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean; override;
+    procedure AddItem(Bean: TPspBean; const Name: string; Value: TPspBean); override;
+  end;
+
+function TTessera_Object.HasMember(const Member: string): Boolean;
+begin
+  Result := Pos(' ' + Member + ' ', ' id codice titolare repartoid ') >= 0;
+end;
+
+function TTessera_Object.Invoke(const Member: string; Args: TList<TPspValue>; IsAssignment: Boolean): TPspValue;
+var
+  Target: TTessera;
+begin
+  Result := PspNone();
+  Target := TTessera(Bean);
+  case Member of
+    'id':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TTessera.Id');
+        Target.Id := Int(PspBeanInteger(Args, 0, 'TTessera.Id'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TTessera.Id');
+        Result := PspInteger(Int64(Target.Id));
+      end;
+    'codice':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TTessera.Codice');
+        Target.Codice := PspBeanText(Args, 0, 'TTessera.Codice');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TTessera.Codice');
+        Result := PspText(Target.Codice);
+      end;
+    'titolare':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TTessera.Titolare');
+        Target.Titolare := PspBeanText(Args, 0, 'TTessera.Titolare');
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TTessera.Titolare');
+        Result := PspText(Target.Titolare);
+      end;
+    'repartoid':
+      if IsAssignment then
+      begin
+        PspBeanNeedCount(Args, 1, 'TTessera.RepartoId');
+        Target.RepartoId := Int(PspBeanInteger(Args, 0, 'TTessera.RepartoId'));
+      end
+      else
+      begin
+        PspBeanNeedCount(Args, 0, 'TTessera.RepartoId');
+        Result := PspInteger(Int64(Target.RepartoId));
+      end;
+  else
+    PspBeanNoMember('TTessera', Member);
+  end;
+end;
+
+function TTessera_Class.TypeName: string;
+begin
+  Result := 'TTessera';
+end;
+
+function TTessera_Class.NewBean: TPspBean;
+begin
+  Result := TTessera.Create();
+end;
+
+function TTessera_Class.Wrap(Bean: TPspBean): TPspBeanObject;
+begin
+  Result := TTessera_Object.Create();
+  Result.Bean := Bean;
+  Result.TypeName := 'TTessera';
+end;
+
+function TTessera_Class.Declarations: string;
+begin
+  Result := ''
+    + 'property Id: Int read write;' + #10
+    + 'property Codice: string read write;' + #10
+    + 'property Titolare: string read write;' + #10
+    + 'property RepartoId: Int read write;' + #10
+    ;
+end;
+
+function TTessera_Class.Nested: string;
+begin
+  Result := ''
+    + 'Reparto=object:TReparto write' + #10
+    ;
+end;
+
+function TTessera_Class.Child(Bean: TPspBean; const Name: string): TPspBean;
+begin
+  Result := nil;
+  if Name = 'reparto' then
+    Result := TTessera(Bean).Reparto;
+end;
+
+procedure TTessera_Class.SetChild(Bean: TPspBean; const Name: string; Value: TPspBean);
+begin
+  if Name = 'reparto' then
+    TTessera(Bean).Reparto := TReparto(Value);
+end;
+
+function TTessera_Class.ItemCount(Bean: TPspBean; const Name: string): Int;
+begin
+  Result := 0;
+end;
+
+function TTessera_Class.Item(Bean: TPspBean; const Name: string; Index: Int): TPspBean;
+begin
+  Result := nil;
+end;
+
+procedure TTessera_Class.AddItem(Bean: TPspBean; const Name: string; Value: TPspBean);
+begin
+end;
+
+type
   TConto_Object = class(TPspBeanObject)
   public
     function HasMember(const Member: string): Boolean; override;
@@ -1372,6 +1515,7 @@ initialization
   PspBeans().Provide(TConsegna_Class.Create());
   PspBeans().Provide(TArticoloLegato_Class.Create());
   PspBeans().Provide(TReparto_Class.Create());
+  PspBeans().Provide(TTessera_Class.Create());
   PspBeans().Provide(TConto_Class.Create());
   PspBeans().Provide(TPratica_Class.Create());
   PspBeans().Provide(TContatore_Class.Create());

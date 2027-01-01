@@ -107,9 +107,12 @@ description, `.sql`; the number counts, not the alphabetical order; other files 
   that would bring the database `bottega` to the classes, one per line with a semicolon, in the dialect of
   that database: a `create table` for every missing table (also the one in the middle of a many-to-many),
   an `alter table … add column` for every missing column, the indexes of the link columns. It applies
-  nothing, not even the pending migrations: it looks at the database as it is. The text is to be read,
-  corrected (lengths, `not null`, `unique`, defaults, foreign keys: the mapping does not know them) and
-  saved by hand with its number in the migrations folder. It knows only what the classes say: of a table
+  nothing, not even the pending migrations: it looks at the database as it is. Lengths, `unique`
+  and foreign keys are there if the mapping declares them (`Length`, `Unique`, `ForeignKey`); a `not null` on
+  an added column is a comment line `-- …` in front of its statement, which says what to run once every row
+  has a value. A constraint missing on a column that is already there is not written: the comparison looks
+  at names only. The text is to be read, corrected (defaults, indexes of your own, `unique` over several
+  columns: the mapping does not know them) and saved by hand with its number in the migrations folder. It knows only what the classes say: of a table
   also used by hand-written SQL (the `prodotti` of the bottega) it writes only the mapped columns. On a
   database with no persistent classes it is an error (exit code 2).
 - **Two programs starting together on the same database**: the second one that tries to record the same file

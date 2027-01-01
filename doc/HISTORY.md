@@ -9,6 +9,39 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2027-01-01 — H6d: lunghezze e vincoli nella mappatura (libreria e motore)
+
+Chiesta dall'utente («procedi con H6d»); piano in tre tappe D1–D3 scritto qui, con le scelte mie segnate in
+`DA_DECIDERE.md`. Codice di agenti con Opus 5.6, riletto e riprovato qui.
+
+- **D1, nella libreria** (`pasbernate` `a7907fa`, 39 test, erano 30): `TOrmMapping` ha `Length`, `NotNull`,
+  `Unique`, `ForeignKey` (su un legame `Reference`, `Children` o `ManyToMany`). Li usa solo lo schema scritto
+  dalle classi (`OrmSchemaScript`, `OrmSchemaDraft`): `varchar(n)`, `not null`, `unique`, chiavi esterne
+  `fk_tabella_colonna`. Chi non dichiara nulla ha lo script di prima (confrontato su 6 classi e 3 dialetti).
+  Le tabelle escono in un ordine in cui quella riferita c'è già; in un cerchio PostgreSQL e MySQL ricevono
+  un `alter table … add constraint` dopo le tabelle, SQLite tutto nel `create table`. Su MySQL un testo
+  `unique` senza lunghezza è `varchar(190)`. SQLite scrive `varchar(n)` ma non conta i caratteri.
+- **La bozza** (`--schema`): una colonna aggiunta porta chiave esterna e `unique` (su SQLite un indice
+  unico a parte); `not null` no, perché le righe che ci sono non hanno un valore: esce un commento `-- …`
+  (in inglese) con l'istruzione da eseguire dopo.
+- **Una cosa cambiata anche per chi non dichiara nulla**: nella bozza, su MySQL, la colonna che manca e che
+  lega a una chiave di testo esce `varchar(190)` e non `text`, come già nel `create table` (MySQL 8
+  rifiutava l'indice scritto subito dopo, errore 1170).
+- **D2, nel motore**: `PASBERNATE_COMMIT` nuovo; nel file del sito `length`, `not-null`, `unique` su
+  `<property>` (i primi due anche su `<id>`), `foreign-key` su `<reference>`, `<children>`,
+  `<many-to-many>`: i nomi dei file hbm. `false` è come non scriverlo. I cinque messaggi nuovi in italiano
+  (`TPspOrmTexts`). Test del motore 316 (erano 313): lo script, i rifiuti, e sulle quattro basi la base che
+  rifiuta davvero doppione, NULL, legame inesistente e cancellazione di una riga puntata.
+- **Non è un controllo**: l'ORM non verifica nulla prima di scrivere, rifiuta la base; il confronto
+  all'avvio guarda ancora solo i nomi.
+- **Giro qui**: 316 test, prove dal vivo 210, 10, 5, 660, risposte registrate 235. Al primo giro la prova sotto carico dello scheletro ha perso un appunto su 200 («200 visitatori insieme», 2 verifiche su 210); rilanciata due volte è passata. Lo scheletro non usa nulla di ciò che è cambiato: è un difetto della prova o del sito sotto carico, già visto su btrfs, da tenere d'occhio.
+- **Non provato**: nomi `fk_…` oltre 63 caratteri; una bozza con chiave esterna verso una chiave `integer`
+  su MySQL (la colonna nuova è `bigint`); `--schema` dal programma con una classe coi vincoli (provato
+  `PspSchemaDraft`, ciò che l'opzione stampa); le righe su Hibernate dei documenti vengono da ciò che si sa,
+  la guida non è stata riaperta. Da sapere: il programma `pasbernate-descriptors` già compilato nella copia
+  di lavoro della libreria è del 26 dicembre e salta le enumerazioni (l'agente ne ha compilato uno nuovo
+  sotto `~/.cache/psp/h6d`).
+
 ## 2027-01-01 — La prova della bottega sui tre server
 
 Terza tappa (codice di un agente con Opus 5.6, riletto qui). `bottega.servertests.pas`, una suite a sé nel

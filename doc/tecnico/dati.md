@@ -104,9 +104,13 @@ descrizione, `.sql`; conta il numero, non l'ordine alfabetico; gli altri file de
   che porterebbero la base `bottega` alle classi, una per riga col punto e virgola, nel dialetto di quella
   base: una `create table` per ogni tabella che manca (anche quella di mezzo di un molti a molti), una
   `alter table … add column` per ogni colonna che manca, gli indici delle colonne dei legami. Non applica
-  nulla, nemmeno le migrazioni in attesa: guarda la base com'è. Il testo si legge, si corregge (lunghezze,
-  `not null`, `unique`, valori predefiniti, chiavi esterne: la mappatura non li conosce) e si salva a mano
-  col suo numero nella cartella delle migrazioni. Sa solo ciò che dicono le classi: di una tabella usata
+  nulla, nemmeno le migrazioni in attesa: guarda la base com'è. Lunghezze, `unique` e
+  chiavi esterne ci sono se la mappatura li dichiara (`Length`, `Unique`, `ForeignKey`); un `not null` su una
+  colonna aggiunta è una riga di commento `-- …` (in inglese) davanti alla sua istruzione, che dice che cosa
+  eseguire quando ogni riga ha un valore. Un vincolo che manca a una colonna che c'è già non è scritto: il
+  confronto guarda solo i nomi. Il testo si legge, si corregge (valori predefiniti, indici a scelta,
+  `unique` su più colonne: la mappatura non li conosce) e si salva a mano col suo numero nella cartella
+  delle migrazioni. Sa solo ciò che dicono le classi: di una tabella usata
   anche da SQL scritto a mano (i `prodotti` della bottega) scrive le sole colonne mappate. Su una base
   che non ha classi conservate è un errore (esito 2).
 - **Due programmi che partono insieme sulla stessa base**: il secondo che prova a registrare lo stesso file

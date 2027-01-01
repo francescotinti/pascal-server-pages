@@ -131,6 +131,11 @@ begin
   FByFault.Add('where-value', 'in un filtro fisso un valore è un numero intero, true o false: ogni altro è un parametro (:nome), dato una volta per richiesta');
   FByFault.Add('formula-param', 'formula: il parametro «%1» non ha un valore (si dà una volta per richiesta: FormulaInteger, FormulaText, FormulaDate)');
   FByFault.Add('formula-not-stored', '%1: «%2» è calcolata (Formula): non può essere la chiave né la colonna di un legame');
+  FByFault.Add('length-not-text', '%1: la proprietà «%2» ha una lunghezza, ma la sua colonna non è un testo');
+  FByFault.Add('length-too-short', '%1: la lunghezza della proprietà «%2» dev''essere almeno 1 (è %3)');
+  FByFault.Add('constraint-computed', '%1: «%2» è calcolata (Formula): non ha una colonna a cui dare una lunghezza, «not null» o «unique»');
+  FByFault.Add('foreign-key-not-link', '%1: chiave esterna: «%2» non è un legame dichiarato con Reference, Children o ManyToMany');
+  FByFault.Add('foreign-key-database', '%1.%2: una chiave esterna non esce dalla sua base: %1 sta in «%3», %4 in «%5»');
   FByFault.Add('schema-no-table', '%1: nella base «%2» manca la tabella %3');
   FByFault.Add('schema-no-middle', '%1: nella base «%2» manca la tabella %3 (la tabella di mezzo del legame)');
   FByFault.Add('schema-no-column', '%1: nella tabella %3 della base «%2» manca la colonna %4');

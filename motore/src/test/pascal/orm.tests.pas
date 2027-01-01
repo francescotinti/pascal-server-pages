@@ -59,6 +59,12 @@ type
     function NewEntity: TPspBean; override;
   end;
 
+  { di una classe con lunghezze e vincoli per lo schema }
+  TTesseraDao = class(TPspEntityDao)
+  protected
+    function NewEntity: TPspBean; override;
+  end;
+
   { di una classe che non dichiara una tabella }
   TScadenzaDao = class(TPspEntityDao)
   protected
@@ -82,6 +88,10 @@ type
     procedure CascadeOnOneBase(const Address: string);
     procedure TextKeyOnOneBase(const Address: string);
     procedure EnumsOnOneBase(const Address: string);
+    function ScriptOf(const ClassNames: array of string): string;
+    function LinksProblem(Entity: TPspBean): string;
+    function SaveProblem(Dao: TTesseraDao; const Code: string; DepartmentId: Int): string;
+    procedure ConstraintsOnOneBase(const Address: string);
     function LinkedNames(Department: TReparto): string;
     function Keys(Dao: TArticoloDao; Example: TPspExample): string;
     function SearchProblem(Dao: TArticoloDao; Example: TPspExample): string;
@@ -102,6 +112,9 @@ type
     procedure CascadeReachesTheLinked;
     procedure KeysOfText;
     procedure EnumeratedProperties;
+    procedure ConstraintsInTheSchema;
+    procedure ConstraintsThatDoNotStand;
+    procedure TheDatabaseRefuses;
   end;
 
 implementation
@@ -156,6 +169,11 @@ end;
 procedure TArticoloPerPrezzoDao.DefaultOrder(Into: TPspExample);
 begin
   Into.OrderBy('PrezzoCent');
+end;
+
+function TTesseraDao.NewEntity: TPspBean;
+begin
+  Result := TTessera.Create();
 end;
 
 function TScadenzaDao.NewEntity: TPspBean;
@@ -341,6 +359,7 @@ begin
   Registry.Provide(PspBeans().FindClass('TConto'));
   Registry.Provide(PspBeans().FindClass('TPratica'));
   Registry.Provide(PspBeans().FindClass('TArticoloLegato'));
+  Registry.Provide(PspBeans().FindClass('TTessera'));
   Result := '';
   try
     PspLoadContextText(Registry, '<beans>' + Xml + '</beans>', 'sito.xml');
@@ -2456,7 +2475,7 @@ begin
   AssertEquals('sito.xml: <entity class="TReparto">: <children property="Articoli">: manca l''attributo «by»',
     Loaded('<entity class="TReparto"><children property="Articoli"/></entity>'));
   PspResetMappings();
-  AssertEquals('sito.xml: <entity class="TReparto">: <reference property="Articoli" by="Id" order="Nome">: attributo sconosciuto «order» (ammessi: property by cascade)',
+  AssertEquals('sito.xml: <entity class="TReparto">: <reference property="Articoli" by="Id" order="Nome">: attributo sconosciuto «order» (ammessi: property by cascade foreign-key)',
     Loaded('<entity class="TReparto"><reference property="Articoli" by="Id" order="Nome"/></entity>'));
   { le dichiarazioni che non stanno in piedi }
   PspResetMappings();
@@ -2517,6 +2536,270 @@ begin
       Problem := E.Message;
   end;
   AssertEquals('TArticoloLegato.Vicini: il legame «Posto» non è una proprietà intera o di testo con una colonna della classe TArticoloLegato', Problem);
+end;
+
+{ Lo schema di quelle classi su SQLite, un'istruzione per riga. }
+function TOrmTests.ScriptOf(const ClassNames: array of string): string;
+var
+  Registry: TPspDbRegistry;
+  Session: TPspDbSession;
+  Classes, Script: TList<String>;
+  Index: Int;
+begin
+  Registry := TPspDbRegistry.Create();
+  Registry.Add('orm', FFolder + '/schema.sqlite');
+  Session := TPspDbSession.Create(Registry);
+  Classes := TList<String>.Create();
+  for Index := 0 to Length(ClassNames) - 1 do
+    Classes.Add(ClassNames[Index]);
+  Script := PspSchemaScript(Session, 'orm', Classes);
+  Session.Finish();
+  Result := '';
+  for Index := 0 to Script.Count - 1 do
+    Result := Result + Script[Index] + #10;
+end;
+
+{ Lunghezze e vincoli dichiarati dalla classe (metodo Mapping) e dal file del sito, nello schema. }
+procedure TOrmTests.ConstraintsInTheSchema;
+const
+  ReferenceIndex = 'create index ix_psp_prova_legati_reparto_id on psp_prova_legati (reparto_id)';
+  PlainItems = 'create table psp_prova_legati (id integer primary key, nome text, reparto_id integer, posto integer';
+  ItemsForeignKey = ', constraint fk_psp_prova_legati_reparto_id foreign key (reparto_id) references psp_prova_reparti (id))';
+begin
+  { chi non dichiara nulla ha lo schema di prima }
+  AssertEquals('create table psp_prova_reparti (id integer primary key, nome text)' + #10 + PlainItems + ')' + #10 + ReferenceIndex + #10,
+    ScriptOf(['TReparto', 'TArticoloLegato']));
+  { dal metodo Mapping; la tabella a cui una chiave esterna punta viene prima, comunque siano date }
+  AssertEquals('create table psp_prova_reparti (id integer primary key, nome text)' + #10
+    + 'create table psp_prova_tessere (id integer primary key, codice varchar(12) not null unique, titolare text, reparto_id integer, '
+    + 'constraint fk_psp_prova_tessere_reparto_id foreign key (reparto_id) references psp_prova_reparti (id))' + #10
+    + 'create index ix_psp_prova_tessere_reparto_id on psp_prova_tessere (reparto_id)' + #10, ScriptOf(['TTessera', 'TReparto']));
+  { dal file del sito: una proprietà, e la chiave esterna detta dalla parte dell'oggetto legato }
+  AssertEquals('', Loaded('<entity class="TReparto"><property name="Nome" length="80" not-null="true" unique="true"/></entity>'
+    + '<entity class="TArticoloLegato"><reference property="Reparto" by="RepartoId" foreign-key="true"/></entity>'));
+  AssertEquals('create table psp_prova_reparti (id integer primary key, nome varchar(80) not null unique)' + #10
+    + PlainItems + ItemsForeignKey + #10 + ReferenceIndex + #10, ScriptOf(['TReparto', 'TArticoloLegato']));
+  { la stessa chiave esterna detta dalla parte della lista; «false» è come non dirlo }
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TReparto"><property name="Nome" not-null="false" unique="false"/>'
+    + '<children property="Articoli" by="RepartoId" foreign-key="true"/></entity>'
+    + '<entity class="TArticoloLegato"><reference property="Reparto" by="RepartoId" foreign-key="false"/></entity>'));
+  AssertEquals('create table psp_prova_reparti (id integer primary key, nome text)' + #10
+    + PlainItems + ItemsForeignKey + #10 + ReferenceIndex + #10, ScriptOf(['TReparto', 'TArticoloLegato']));
+  { una chiave di testo con la sua lunghezza, e la tabella di mezzo di un molti a molti }
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TConto" auto="false"><id name="Titolare" length="20" not-null="true"/>'
+    + '<many-to-many property="Movimenti" through="psp_prova_movimenti" own="conto" other="articolo_id" foreign-key="true"/></entity>'));
+  AssertEquals(PlainItems + ')' + #10 + 'create table psp_prova_conti (titolare varchar(20) primary key not null)' + #10
+    + 'create table psp_prova_movimenti (conto varchar(20) not null, articolo_id integer not null, primary key (conto, articolo_id), '
+    + 'constraint fk_psp_prova_movimenti_conto foreign key (conto) references psp_prova_conti (titolare), '
+    + 'constraint fk_psp_prova_movimenti_articolo_id foreign key (articolo_id) references psp_prova_legati (id))' + #10
+    + ReferenceIndex + #10 + 'create index ix_psp_prova_movimenti_articolo_id on psp_prova_movimenti (articolo_id)' + #10,
+    ScriptOf(['TArticoloLegato', 'TConto']));
+  { il file aggiunge a ciò che la classe dice: cambia la lunghezza, «false» non toglie il resto... }
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TTessera"><property name="Codice" length="30" not-null="false"/></entity>'));
+  AssertEquals(0, Pos('create table psp_prova_reparti (id integer primary key, nome text)' + #10
+    + 'create table psp_prova_tessere (id integer primary key, codice varchar(30) not null unique, titolare text, reparto_id integer, constraint ',
+    ScriptOf(['TReparto', 'TTessera'])));
+  { ...ma un legame riscritto riparte da capo: senza foreign-key la chiave esterna non c'è più }
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TTessera"><reference property="Reparto" by="RepartoId"/></entity>'));
+  AssertTrue(Pos('foreign key', ScriptOf(['TReparto', 'TTessera'])) < 0);
+end;
+
+{ '' se i legami della classe stanno in piedi, altrimenti il messaggio. }
+function TOrmTests.LinksProblem(Entity: TPspBean): string;
+begin
+  Result := '';
+  try
+    PspCheckLinks(PspEntityPlan(Entity));
+  except
+    on E: EPspMapping do
+      Result := E.Message;
+  end;
+end;
+
+procedure TOrmTests.ConstraintsThatDoNotStand;
+var
+  Message: string;
+begin
+  { scritti male nel file del sito }
+  AssertEquals('sito.xml: <entity class="TReparto">: <property name="Nome" length="tanti">: length è un numero, non «tanti»',
+    Loaded('<entity class="TReparto"><property name="Nome" length="tanti"/></entity>'));
+  PspResetMappings();
+  AssertEquals('sito.xml: <entity class="TReparto">: <property name="Nome" length="0">: length: almeno 1 carattere, non 0',
+    Loaded('<entity class="TReparto"><property name="Nome" length="0"/></entity>'));
+  PspResetMappings();
+  AssertEquals('sito.xml: <entity class="TReparto">: <property name="Nome" not-null="si">: not-null è true oppure false, non «si»',
+    Loaded('<entity class="TReparto"><property name="Nome" not-null="si"/></entity>'));
+  PspResetMappings();
+  AssertEquals('sito.xml: <entity class="TReparto">: <property name="Nome" unique="">: unique è true oppure false, non «»',
+    Loaded('<entity class="TReparto"><property name="Nome" unique=""/></entity>'));
+  PspResetMappings();
+  AssertEquals('sito.xml: <entity class="TArticoloLegato">: <reference property="Reparto" by="RepartoId" foreign-key="1">: foreign-key è true oppure false, non «1»',
+    Loaded('<entity class="TArticoloLegato"><reference property="Reparto" by="RepartoId" foreign-key="1"/></entity>'));
+  { dove non si scrivono }
+  PspResetMappings();
+  AssertEquals('sito.xml: <entity class="TReparto">: <property name="Nome" lunghezza="8">: attributo sconosciuto «lunghezza» '
+    + '(ammessi: name column empty-null true false enum length not-null unique)',
+    Loaded('<entity class="TReparto"><property name="Nome" lunghezza="8"/></entity>'));
+  PspResetMappings();
+  AssertEquals('sito.xml: <entity class="TReparto">: <id name="Id" unique="true">: attributo sconosciuto «unique» (ammessi: name column length not-null)',
+    Loaded('<entity class="TReparto"><id name="Id" unique="true"/></entity>'));
+  PspResetMappings();
+  AssertEquals('sito.xml: <entity class="TReparto">: <version name="Id" not-null="true">: attributo sconosciuto «not-null» (ammessi: name column)',
+    Loaded('<entity class="TReparto"><version name="Id" not-null="true"/></entity>'));
+  PspResetMappings();
+  AssertEquals('sito.xml: <entity class="TReparto">: <column property="Nome" length="8">: attributo sconosciuto «length» (ammessi: property name empty-null)',
+    Loaded('<entity class="TReparto"><column property="Nome" length="8"/></entity>'));
+  PspResetMappings();
+  AssertEquals('sito.xml: <entity class="TReparto">: <children property="Articoli" foreign="true">: attributo sconosciuto «foreign» '
+    + '(ammessi: property by order cascade orphans foreign-key)',
+    Loaded('<entity class="TReparto"><children property="Articoli" foreign="true"/></entity>'));
+  PspResetMappings();
+  AssertEquals('sito.xml: <entity class="TConto">: <many-to-many property="Movimenti" cascade="save">: attributo sconosciuto «cascade» '
+    + '(ammessi: property through own other order foreign-key)',
+    Loaded('<entity class="TConto"><many-to-many property="Movimenti" cascade="save"/></entity>'));
+  { dichiarazioni che la classe non regge: i testi della libreria, in italiano }
+  PspResetMappings();
+  AssertEquals('', Loaded('<entity class="TArticoloLegato"><property name="Posto" length="8"/></entity>'));
+  AssertEquals('TArticoloLegato: la proprietà «Posto» ha una lunghezza, ma la sua colonna non è un testo', PlanProblem(TArticoloLegato.Create()));
+  ArticleMapping().Length('Nome', 0);
+  AssertEquals('TArticolo: la lunghezza della proprietà «Nome» dev''essere almeno 1 (è 0)', PlanProblem(TArticolo.Create()));
+  ArticleMapping().Formula('Grande', '1');
+  PspDeclaredMapping('TArticolo').NotNull('Grande');
+  AssertEquals('TArticolo: «Grande» è calcolata (Formula): non ha una colonna a cui dare una lunghezza, «not null» o «unique»',
+    PlanProblem(TArticolo.Create()));
+  ArticleMapping().Unique('Doppio');
+  AssertEquals('TArticolo: la proprietà «Doppio» è di sola lettura, non può avere una colonna', PlanProblem(TArticolo.Create()));
+  ArticleMapping().Unique('Colore');
+  AssertEquals('TArticolo: la classe non ha una proprietà «Colore» da conservare', PlanProblem(TArticolo.Create()));
+  ArticleMapping().ForeignKey('Nome');
+  AssertEquals('TArticolo: chiave esterna: «Nome» non è un legame dichiarato con Reference, Children o ManyToMany', PlanProblem(TArticolo.Create()));
+  PspResetMappings();
+  PspDeclareMapping('TReparto').Database('altra');
+  AssertEquals('TTessera.Reparto: una chiave esterna non esce dalla sua base: TTessera sta in «orm», TReparto in «altra»',
+    LinksProblem(TTessera.Create()));
+  { due classi sulla stessa tabella con due lunghezze }
+  PspResetMappings();
+  PspDeclareMapping('TReparto').Length('Nome', 40);
+  PspDeclareMapping('TArticoloLegato').Table('psp_prova_reparti');
+  PspDeclaredMapping('TArticoloLegato').Length('Nome', 80);
+  Message := '';
+  try
+    ScriptOf(['TReparto', 'TArticoloLegato']);
+  except
+    on E: EPspMapping do
+      Message := E.Message;
+  end;
+  AssertEquals('schema: la colonna nome della tabella psp_prova_reparti è varchar(40) per una classe e varchar(80) per un''altra', Message);
+end;
+
+{ '' se la tessera si salva; «doppione» o «rifiutata» se la base non la vuole. }
+function TOrmTests.SaveProblem(Dao: TTesseraDao; const Code: string; DepartmentId: Int): string;
+var
+  Card: TTessera;
+begin
+  Card := TTessera.Create();
+  Card.Codice := Code;
+  Card.RepartoId := DepartmentId;
+  Result := '';
+  try
+    Dao.Save(Card);
+  except
+    on E: EPspDuplicateKey do
+      Result := 'doppione';
+    on E: EPspDataError do
+      Result := 'rifiutata';
+  end;
+end;
+
+{ Le tabelle fatte dallo schema delle classi: i vincoli li fa valere la base. }
+procedure TOrmTests.ConstraintsOnOneBase(const Address: string);
+var
+  Registry: TPspDbRegistry;
+  Session: TPspDbSession;
+  Cards: TTesseraDao;
+  Departments: TRepartoDao;
+  Department: TReparto;
+  Classes, Script, Draft: TList<String>;
+  Beans: TPspBeanRegistry;
+  Index, DepartmentKey: Int;
+  Message: string;
+begin
+  PspResetMappings();
+  PspDeclareMapping('TReparto').Length('Nome', 80);
+  Registry := TPspDbRegistry.Create();
+  Registry.Add('orm', Address);
+  Session := TPspDbSession.Create(Registry);
+  Run(Session, 'drop table if exists psp_prova_tessere');
+  Run(Session, 'drop table if exists psp_prova_reparti');
+  Classes := TList<String>.Create();
+  Classes.Add('TTessera');
+  Classes.Add('TReparto');
+  Script := PspSchemaScript(Session, 'orm', Classes);
+  AssertEquals(3, Script.Count);
+  for Index := 0 to Script.Count - 1 do
+    Run(Session, Script[Index]);
+  Cards := TTesseraDao.Create(Session);
+  Departments := TRepartoDao.Create(Session);
+  Department := TReparto.Create();
+  Department.Nome := 'Soci';
+  DepartmentKey := Int(Departments.Save(Department));
+  AssertEquals('', SaveProblem(Cards, 'A1', DepartmentKey));
+  AssertEquals('doppione', SaveProblem(Cards, 'A1', DepartmentKey));
+  { vuoto è NULL (EmptyIsNull), e la colonna è «not null» }
+  AssertEquals('rifiutata', SaveProblem(Cards, '', DepartmentKey));
+  { un reparto che non c'è; nessun reparto va bene }
+  AssertEquals('rifiutata', SaveProblem(Cards, 'B2', DepartmentKey + 99));
+  AssertEquals('', SaveProblem(Cards, 'B2', 0));
+  { la lunghezza conta i caratteri, non i byte; SQLite non li conta }
+  AssertEquals('', SaveProblem(Cards, 'èèèèèèèèèèèè', 0));
+  if (Pos('postgres', Address) = 0) or (Pos('mysql', Address) = 0) then
+    AssertEquals('rifiutata', SaveProblem(Cards, 'C234567890123', 0))
+  else
+    AssertEquals('', SaveProblem(Cards, 'C234567890123', 0));
+  { una riga a cui un'altra punta non si toglie }
+  Message := '';
+  try
+    Departments.Delete(DepartmentKey);
+  except
+    on E: EPspDataError do
+      Message := 'rifiutata';
+  end;
+  AssertEquals('rifiutata', Message);
+  AssertEquals(1, Int(Departments.Count()));
+  { la bozza: la tabella c'è, mancano le colonne. «not null» è un commento davanti all'istruzione }
+  Run(Session, 'drop table psp_prova_tessere');
+  Run(Session, 'create table psp_prova_tessere (id integer primary key, titolare varchar(80))');
+  Beans := TPspBeanRegistry.Create();
+  Beans.Provide(PspBeans().FindClass('TReparto'));
+  Beans.Provide(PspBeans().FindClass('TTessera'));
+  Draft := PspSchemaDraft(Session, Beans, 'orm');
+  AssertEquals(0, Pos('-- psp_prova_tessere.codice is «not null» in the mapping: ', Draft[0]));
+  AssertTrue(Pos(#10 + 'alter table psp_prova_tessere add column codice varchar(12)', Draft[0]) > 0);
+  AssertEquals(0, Pos('alter table psp_prova_tessere add column reparto_id ', Draft[1]));
+  AssertTrue(Pos('references psp_prova_reparti (id)', Draft[1]) > 0);
+  { la base la accetta com'è scritta, commento compreso, e poi alle classi non manca nulla }
+  for Index := 0 to Draft.Count - 1 do
+    Run(Session, Draft[Index]);
+  AssertEquals(0, PspSchemaDraft(Session, Beans, 'orm').Count);
+  Run(Session, 'drop table psp_prova_tessere');
+  Run(Session, 'drop table psp_prova_reparti');
+  Session.Finish();
+end;
+
+procedure TOrmTests.TheDatabaseRefuses;
+const
+  Variables: array[0..2] of string = ('PSP_TEST_PG', 'PSP_TEST_MYSQL', 'PSP_TEST_MYSQL8');
+var
+  Index: Int;
+begin
+  ConstraintsOnOneBase(FFolder + '/vincoli.sqlite');
+  for Index := 0 to 2 do
+    if GetEnvironmentVariable(Variables[Index]) <> '' then
+      ConstraintsOnOneBase(GetEnvironmentVariable(Variables[Index]));
 end;
 
 initialization

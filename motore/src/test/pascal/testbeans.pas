@@ -140,6 +140,22 @@ type
     property Articoli: TList<TArticoloLegato> read FArticoli write FArticoli;
   end;
 
+  { una classe che nel metodo Mapping dice anche lunghezze e vincoli, per lo schema scritto dalle classi }
+  TTessera = class(TPspBean)
+  private
+    FId, FRepartoId: Int;
+    FCodice, FTitolare: string;
+    FReparto: TReparto;
+  public
+    procedure Mapping(Into: TPspMapping); override;
+  published
+    property Id: Int read FId write FId;
+    property Codice: string read FCodice write FCodice;
+    property Titolare: string read FTitolare write FTitolare;
+    property RepartoId: Int read FRepartoId write FRepartoId;
+    property Reparto: TReparto read FReparto write FReparto;
+  end;
+
   { un conto con ciò che si conserva ma non si mostra: le proprietà della sezione public le
     vede chi conserva l'oggetto in una tabella, non le pagine, il JSON, i moduli }
   TConto = class(TPspBean)
@@ -223,6 +239,21 @@ begin
   Into.Table('psp_prova_reparti');
   Into.Database('orm');
   Into.Children('Articoli', 'RepartoId', 'Posto');
+end;
+
+procedure TTessera.Mapping(Into: TPspMapping);
+begin
+  Into.Table('psp_prova_tessere');
+  Into.Database('orm');
+  { un codice vuoto si scrive NULL, e la colonna lo rifiuta }
+  Into.Length('Codice', 12);
+  Into.EmptyIsNull('Codice');
+  Into.NotNull('Codice');
+  Into.Unique('Codice');
+  { senza reparto è NULL, non il reparto 0 }
+  Into.Reference('Reparto', 'RepartoId');
+  Into.EmptyIsNull('RepartoId');
+  Into.ForeignKey('Reparto');
 end;
 
 procedure TPratica.Mapping(Into: TPspMapping);

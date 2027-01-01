@@ -419,6 +419,33 @@ begin
     Rules.Pattern(Field, Element.GetAttribute('pattern'), Message);
 end;
 
+{ Ciò che un elemento dice della colonna per lo schema (PspSchemaScript, --schema), coi nomi dei
+  file hbm: length="80", not-null="true", unique="true". «false» è come non dirlo: non toglie ciò
+  che la classe dichiara nel metodo Mapping. }
+procedure LoadConstraints(Declared: TPspMapping; Element: TXMLElement; const PropertyName: string);
+var
+  Characters: Int;
+begin
+  if Element.HasAttribute('length') then
+  begin
+    Characters := WholeOf(Element, 'length');
+    if Characters < 1 then
+      raise Exception.Create('length: almeno 1 carattere, non ' + IntToStr(Characters));
+    Declared.Length(PropertyName, Characters);
+  end;
+  if Element.HasAttribute('not-null') and TrueOf(Element, 'not-null') then
+    Declared.NotNull(PropertyName);
+  if Element.HasAttribute('unique') and TrueOf(Element, 'unique') then
+    Declared.Unique(PropertyName);
+end;
+
+{ foreign-key="true" su un legame: la sua colonna (le due della tabella di mezzo) ha una chiave esterna. }
+procedure LoadForeignKey(Declared: TPspMapping; Element: TXMLElement);
+begin
+  if Element.HasAttribute('foreign-key') and TrueOf(Element, 'foreign-key') then
+    Declared.ForeignKey(Required(Element, 'property'));
+end;
+
 (* <entity class="TCategoria" table="categorie" db="bottega" [key="Id"]>, con dentro, per ciò che non
    segue la regola dei nomi, <column property="Nome" name="titolo"/>, <column property="Sconto" empty-null="true"/>
    (zero o vuoto si scrive NULL), <skip property="Nota"/>, e le associazioni:
@@ -431,7 +458,10 @@ end;
    Alla maniera dei file hbm di Hibernate: <id name="Id" [column="id"]/> dice la chiave,
    <property name="Impronta" [column="impronta"] [empty-null="true"]/> elenca una proprietà, e con
    auto="false" sull'elemento sono colonne solo la chiave e le proprietà elencate. Una proprietà può
-   essere published (mostrata alle pagine) o della sezione public (conservata e basta). *)
+   essere published (mostrata alle pagine) o della sezione public (conservata e basta).
+
+   Per lo schema scritto dalle classi: length="80", not-null="true", unique="true" su <property> (i primi
+   due anche su <id>), foreign-key="true" su <reference>, <children> e <many-to-many>. *)
 procedure LoadEntity(Registry: TPspBeanRegistry; Element: TXMLElement);
 var
   Declared: TPspMapping;
@@ -523,9 +553,10 @@ begin
         { una lista di oggetti di un'altra classe, attraverso una tabella di mezzo che non ha una
           classe: through è la tabella, own la sua colonna con la chiave di questa classe, other
           quella con la chiave dell'altra. Che i nomi stiano in piedi lo dice il piano all'avvio }
-        CheckAttributes(Child, ' property through own other order ');
+        CheckAttributes(Child, ' property through own other order foreign-key ');
         Declared.ManyToMany(Required(Child, 'property'), Required(Child, 'through'), Required(Child, 'own'), Required(Child, 'other'),
           Child.GetAttribute('order'));
+        LoadForeignKey(Declared, Child);
         Continue;
       end;
       if (Child.Name = 'reference') or (Child.Name = 'children') then
@@ -534,12 +565,12 @@ begin
           della classe all'avvio (psporm), che conosce anche l'altra classe }
         if Child.Name = 'reference' then
         begin
-          CheckAttributes(Child, ' property by cascade ');
+          CheckAttributes(Child, ' property by cascade foreign-key ');
           Declared.Reference(Required(Child, 'property'), Required(Child, 'by'));
         end
         else
         begin
-          CheckAttributes(Child, ' property by order cascade orphans ');
+          CheckAttributes(Child, ' property by order cascade orphans foreign-key ');
           Declared.Children(Required(Child, 'property'), Required(Child, 'by'), Child.GetAttribute('order'));
           if Child.GetAttribute('orphans') <> '' then
           begin
@@ -550,13 +581,17 @@ begin
         end;
         if Child.GetAttribute('cascade') <> '' then
           Declared.Cascade(Required(Child, 'property'), Child.GetAttribute('cascade'));
+        LoadForeignKey(Declared, Child);
         Continue;
       end;
       if Child.Name = 'column' then
         CheckAttributes(Child, ' property name empty-null ')
       else if Child.Name = 'property' then
-        CheckAttributes(Child, ' name column empty-null true false enum ')
-      else if (Child.Name = 'id') or (Child.Name = 'version') then
+        CheckAttributes(Child, ' name column empty-null true false enum length not-null unique ')
+      else if Child.Name = 'id' then
+        { la chiave è unica da sé; length e not-null servono a una chiave di testo }
+        CheckAttributes(Child, ' name column length not-null ')
+      else if Child.Name = 'version' then
         CheckAttributes(Child, ' name column ')
       else
         CheckAttributes(Child, ' property ');
@@ -576,6 +611,7 @@ begin
         if Child.HasAttribute('column') and not PspIsSqlName(Required(Child, 'column')) then
           raise Exception.Create('column: «' + Child.GetAttribute('column') + '» non è il nome di una colonna (lettere, cifre e trattini bassi)');
         Declared.Column(PropertyName, Child.GetAttribute('column'));
+        LoadConstraints(Declared, Child, PropertyName);
         if Child.Name = 'id' then
           Declared.Key(PropertyName)
         else if Child.Name = 'version' then

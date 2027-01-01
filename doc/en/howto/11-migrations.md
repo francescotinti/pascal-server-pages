@@ -104,8 +104,19 @@ missing is written as a draft (`--schema`) and becomes a migration by hand.
    compares every stored class with the database: a missing table or column stops the start.
    `--schema=NAME` writes the missing `create table` and `alter table … add column` statements and exits
    (status 0 if nothing is missing, 1 if it wrote statements). It applies nothing: the text is read,
-   corrected (lengths, `not null`, `unique`, foreign keys: the mapping does not know them) and saved by hand
-   as the file with the next number.
+   corrected (defaults, indexes of your own, `unique` over several columns: the mapping does not know them)
+   and saved by hand as the file with the next number.
+   Lengths and constraints are there if the class declares them, in the `Mapping` method (`Length`, `NotNull`,
+   `Unique`, `ForeignKey`) or in the site file:
+
+   | In Hibernate | In the site file |
+   |---|---|
+   | `@Column(length = 80, nullable = false, unique = true)` | `<property name="Nome" length="80" not-null="true" unique="true"/>` |
+   | `@JoinColumn(foreignKey = @ForeignKey(…))` | `<reference property="Categoria" by="CategoriaId" foreign-key="true"/>` |
+
+   Hibernate always creates the foreign keys; here they are on request. A `not null` on a column added to a
+   table that is already there comes out as a comment `-- …`: it says what to run after giving the rows a
+   value. None of the constraints is checked before writing: it is the database that refuses.
 
 8. **A site on several servers: one folder per server.** The SQL files are not the same everywhere
    (self-numbering keys are written one way on SQLite, another on PostgreSQL, another on MySQL). The

@@ -51,7 +51,8 @@ classe non diventa una colonna da sola. Nel file del sito l'elenco si scrive coi
 | `Column('Titolare')`, `Column('Impronta', 'hash')` | `<property name="Impronta" [column="hash"] [empty-null="true"]/>` | elenca una proprietà; senza `column` la colonna ha il nome della regola |
 
 `<property>` e `<column>` dicono la stessa cosa (cambia chi si chiama `name`): il primo è per chi viene
-da Hibernate.
+da Hibernate, ed è il solo che ha anche `true`/`false`, `enum` e ciò che serve allo schema (`length`,
+`not-null`, `unique`: più sotto, «Lunghezze e vincoli»).
 
 ## Enumerazioni e convertitori
 
@@ -379,13 +380,15 @@ migrazione; lo schema di un sito resta nelle sue migrazioni.
 | Boolean | `integer` | `integer` | `integer` |
 | numero | `real` | `double precision` | `double` |
 | testo, Boolean come testo | `text` | `text` | `text` |
+| … con `Length('Nome', 80)` | `varchar(80)` | `varchar(80)` | `varchar(80)` |
 | data, ora | `text` | `date`, `time` | `date`, `time` |
 | data con ora | `text` | `timestamp` | `datetime(3)` |
 | istante | `text` | `timestamp with time zone` | `datetime(3)` |
 
-La mappatura non conosce lunghezze, `unique`, `not null`, valori predefiniti né chiavi esterne:
-nelle istruzioni non ci sono (ogni colonna tranne la chiave accetta NULL, come in Hibernate quando
-non si dice nulla), e vanno aggiunti a mano dove servono. Non c'è l'aggiornamento di uno schema che
+Su MySQL un testo che è una chiave, un legame o `unique`, e non ha una lunghezza, è `varchar(190)`. Dove
+la mappatura non dice altro, ogni colonna tranne la chiave accetta NULL, come in Hibernate. La
+mappatura non conosce i valori predefiniti, gli indici a scelta, un `unique` su più colonne, la
+precisione dei numeri: nelle istruzioni non ci sono, e vanno aggiunti a mano dove servono. Non c'è l'aggiornamento di uno schema che
 esiste (`hbm2ddl.auto=update`): il confronto con la base lo fa l'avvio (sopra, «All'avvio»), e ferma
 il server senza cambiare nulla.
 
@@ -393,3 +396,71 @@ Per una base che esiste già c'è la **bozza di ciò che manca**: `sito --schema
 `create table` delle tabelle che mancano e le `alter table … add column` delle colonne che mancano, e
 esce. È il testo del prossimo file delle migrazioni, da leggere e correggere: il server non lo applica e
 non lo salva (`TECNICO.md`, «Migrazioni»). Dal codice: `PspSchemaDraft(Db(), PspBeans(), 'bottega')`.
+
+### Lunghezze e vincoli
+
+    procedure TTessera.Mapping(Into: TPspMapping);
+    begin
+      Into.Table('tessere');
+      Into.Database('bottega');
+      Into.Length('Codice', 12);               { varchar(12) }
+      Into.EmptyIsNull('Codice');              { un codice vuoto è NULL… }
+      Into.NotNull('Codice');                  { …e la base lo rifiuta }
+      Into.Unique('Codice');
+      Into.Reference('Reparto', 'RepartoId');
+      Into.EmptyIsNull('RepartoId');           { senza reparto è NULL, non il reparto 0 }
+      Into.ForeignKey('Reparto');
+    end;
+
+    <entity class="TTessera" table="tessere" db="bottega">
+      <property name="Codice" length="12" empty-null="true" not-null="true" unique="true"/>
+      <property name="RepartoId" empty-null="true"/>
+      <reference property="Reparto" by="RepartoId" foreign-key="true"/>
+    </entity>
+
+    create table tessere (id bigserial primary key, codice varchar(12) not null unique, reparto_id bigint,
+      constraint fk_tessere_reparto_id foreign key (reparto_id) references reparti (id))
+
+| Nel metodo `Mapping` | Nel file del sito | In Hibernate |
+|---|---|---|
+| `Length('Codice', 12)` | `length="12"` su `<property>`, `<id>` | `@Column(length = 12)` |
+| `NotNull('Codice')` | `not-null="true"` su `<property>`, `<id>` | `@Column(nullable = false)` |
+| `Unique('Codice')` | `unique="true"` su `<property>` | `@Column(unique = true)` |
+| `ForeignKey('Reparto')` | `foreign-key="true"` su `<reference>`, `<children>`, `<many-to-many>` | `@JoinColumn(foreignKey = @ForeignKey(…))`: lì la chiave esterna c'è sempre, e l'annotazione le dà un nome o la toglie; qui c'è solo se la si chiede |
+
+**Valgono solo per lo schema scritto dalle classi** (`PspSchemaScript`, `--schema`). L'ORM non controlla un
+valore prima di scriverlo: lo rifiuta la base, se le sue tabelle hanno il vincolo, con `EPspDuplicateKey`
+per un doppione ed `EPspDataError` per il resto. Ciò che si dice a chi compila un modulo resta nelle
+regole (`Rules`, `<rules>`). Il confronto all'avvio guarda sempre e solo i nomi: un vincolo che la base
+non ha non è una mancanza, e `--schema` non lo scrive per una colonna che c'è già.
+
+- **`Length`**: solo per una colonna di testo (una stringa, un'enumerazione per nome, un `BooleanAs`, un
+  convertitore che dà un testo). SQLite accetta `varchar(12)` ma **non conta i caratteri**: lì la lunghezza è
+  solo scritta.
+- **`NotNull`**: un testo vuoto e uno zero non sono NULL, a meno di `EmptyIsNull`: con tutti e due la base
+  rifiuta ciò che resta vuoto. Una data mai assegnata si scrive sempre NULL. Su una chiave di testo serve
+  a SQLite, l'unica base che accetta NULL in una chiave che non è un intero.
+- **`Unique`**: due NULL non si scontrano mai, due testi vuoti sì (`EmptyIsNull`). La colonna ha l'indice del
+  vincolo e nessun altro. La chiave è già unica: su `<id>` l'attributo non c'è.
+- **`ForeignKey`** nomina un legame. Per `Reference` la colonna sta in questa tabella; per `Children` in quella
+  degli elementi, ed è la stessa chiave esterna del loro `Reference` (detta da una parte, dall'altra o da
+  tutte e due, si scrive una volta); per `ManyToMany` sono le due colonne della tabella di mezzo. Un legame
+  che può mancare vuole `EmptyIsNull`: uno zero punterebbe alla riga 0. Le due classi stanno nella stessa
+  base. Non c'è `on delete`: la base rifiuta di togliere una riga a cui un'altra punta.
+- **Nel file del sito** `false` è come non scrivere l'attributo: non toglie `NotNull` o `Unique` detti dalla classe.
+  Un legame riscritto nel file riparte invece da capo, come per la cascata: senza `foreign-key="true"`
+  la chiave esterna detta dalla classe non c'è più.
+- `<version>` e la forma vecchia `<column>` non hanno questi attributi: per la versione si usa
+  `NotNull('Versione')` nel metodo `Mapping`.
+
+Le istruzioni mettono una tabella dopo quelle a cui le sue chiavi esterne puntano. Se le tabelle puntano in
+cerchio, su PostgreSQL e MySQL le chiavi esterne che lo chiudono vengono dopo, con `alter table … add
+constraint`. Nella bozza (`--schema`) una colonna aggiunta porta la sua chiave esterna e il suo `unique` (su
+SQLite un `create unique index` a parte); `not null` no, perché le righe che ci sono già non hanno un
+valore: la colonna nasce senza, e un commento (in inglese) davanti all'istruzione dice che cosa eseguire
+quando ogni riga ne ha uno:
+
+    -- tessere.codice is «not null» in the mapping: once every row has a value: alter table tessere alter column codice set not null
+    alter table tessere add column codice varchar(12) unique;
+
+Su SQLite il commento dice che la tabella va rifatta: non c'è un altro modo.

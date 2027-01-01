@@ -51,7 +51,8 @@ does not become a column by itself. In the site file the list is written with Hi
 | `Column('Titolare')`, `Column('Impronta', 'hash')` | `<property name="Impronta" [column="hash"] [empty-null="true"]/>` | lists a property; without `column` the column has the name of the rule |
 
 `<property>` and `<column>` say the same thing (what is called `name` changes): the first is for who
-comes from Hibernate.
+comes from Hibernate, and is the only one that also has `true`/`false`, `enum` and what the schema needs
+(`length`, `not-null`, `unique`: below, "Lengths and constraints").
 
 ## Enumerations and converters
 
@@ -379,13 +380,15 @@ migration file; the schema of a site stays in its migrations.
 | Boolean | `integer` | `integer` | `integer` |
 | number | `real` | `double precision` | `double` |
 | text, Boolean as text | `text` | `text` | `text` |
+| … with `Length('Nome', 80)` | `varchar(80)` | `varchar(80)` | `varchar(80)` |
 | date, time | `text` | `date`, `time` | `date`, `time` |
 | date with time | `text` | `timestamp` | `datetime(3)` |
 | instant | `text` | `timestamp with time zone` | `datetime(3)` |
 
-The mapping knows no lengths, `unique`, `not null`, defaults or foreign keys: the statements have
-none (every column but the key accepts NULL, as in Hibernate when nothing is said), and they are added
-by hand where needed. There is no update of an existing schema (`hbm2ddl.auto=update`): the comparison
+On MySQL a text that is a key, a link or `unique`, and has no length, is `varchar(190)`. Where the
+mapping says nothing else, every column but the key accepts NULL, as in Hibernate. The mapping knows no
+defaults, no indexes of your own, no `unique` over several columns, no precision of numbers: the
+statements have none, and they are added by hand where needed. There is no update of an existing schema (`hbm2ddl.auto=update`): the comparison
 with the database is done at startup (above, "At startup"), and it stops the server without changing
 anything.
 
@@ -393,3 +396,70 @@ For a database that is already there, there is the **draft of what is missing**:
 writes the `create table` of the missing tables and the `alter table … add column` of the missing
 columns, and exits. It is the text of the next migration file, to read and correct: the server neither
 applies nor saves it (`TECHNICAL.md`, "Migrations"). From code: `PspSchemaDraft(Db(), PspBeans(), 'bottega')`.
+
+### Lengths and constraints
+
+    procedure TTessera.Mapping(Into: TPspMapping);
+    begin
+      Into.Table('tessere');
+      Into.Database('bottega');
+      Into.Length('Codice', 12);               { varchar(12) }
+      Into.EmptyIsNull('Codice');              { an empty code is NULL… }
+      Into.NotNull('Codice');                  { …and the database refuses it }
+      Into.Unique('Codice');
+      Into.Reference('Reparto', 'RepartoId');
+      Into.EmptyIsNull('RepartoId');           { no department is NULL, not the department 0 }
+      Into.ForeignKey('Reparto');
+    end;
+
+    <entity class="TTessera" table="tessere" db="bottega">
+      <property name="Codice" length="12" empty-null="true" not-null="true" unique="true"/>
+      <property name="RepartoId" empty-null="true"/>
+      <reference property="Reparto" by="RepartoId" foreign-key="true"/>
+    </entity>
+
+    create table tessere (id bigserial primary key, codice varchar(12) not null unique, reparto_id bigint,
+      constraint fk_tessere_reparto_id foreign key (reparto_id) references reparti (id))
+
+| In the `Mapping` method | In the site file | In Hibernate |
+|---|---|---|
+| `Length('Codice', 12)` | `length="12"` on `<property>`, `<id>` | `@Column(length = 12)` |
+| `NotNull('Codice')` | `not-null="true"` on `<property>`, `<id>` | `@Column(nullable = false)` |
+| `Unique('Codice')` | `unique="true"` on `<property>` | `@Column(unique = true)` |
+| `ForeignKey('Reparto')` | `foreign-key="true"` on `<reference>`, `<children>`, `<many-to-many>` | `@JoinColumn(foreignKey = @ForeignKey(…))`: there the foreign key is always created, and the annotation names it or takes it away; here it is there only if asked for |
+
+**They count only for the schema written from the classes** (`PspSchemaScript`, `--schema`). The ORM does not
+check a value before writing it: the database refuses it, if its tables have the constraint, with
+`EPspDuplicateKey` for a duplicate and `EPspDataError` for the rest. What is said to whoever fills in a form
+stays in the rules (`Rules`, `<rules>`). The comparison at startup still looks at names only: a constraint
+the database lacks is not a gap, and `--schema` does not write it for a column that is already there.
+
+- **`Length`**: only for a text column (a string, an enumeration by name, a `BooleanAs`, a converter that
+  gives a text). SQLite accepts `varchar(12)` but **does not count the characters**: there the length is only
+  written down.
+- **`NotNull`**: an empty text and a zero are not NULL, unless `EmptyIsNull` says so: with both, the database
+  refuses what is left empty. A date never assigned is always written as NULL. On a text key it serves
+  SQLite, the only database that accepts NULL in a key that is not an integer.
+- **`Unique`**: two NULLs never clash, two empty texts do (`EmptyIsNull`). The column has the index of the
+  constraint and no other. The key is already unique: `<id>` does not have the attribute.
+- **`ForeignKey`** names a link. For `Reference` the column is in this table; for `Children` in that of the
+  items, and it is the same foreign key as their `Reference` (said on one side, on the other or on both, it
+  is written once); for `ManyToMany` they are the two columns of the table in the middle. A link that may be
+  missing wants `EmptyIsNull`: a zero would point to the row 0. The two classes are in the same database.
+  There is no `on delete`: the database refuses to remove a row another one points to.
+- **In the site file** `false` is the same as not writing the attribute: it does not take away a `NotNull` or
+  `Unique` said by the class. A link written again in the file starts over instead, as for the cascade:
+  without `foreign-key="true"` the foreign key said by the class is gone.
+- `<version>` and the old form `<column>` do not have these attributes: for the version use
+  `NotNull('Versione')` in the `Mapping` method.
+
+The statements put a table after those its foreign keys point to. If tables point to each other in a circle,
+on PostgreSQL and MySQL the foreign keys that close it come afterwards, with `alter table … add constraint`.
+In the draft (`--schema`) an added column carries its foreign key and its `unique` (on SQLite a separate
+`create unique index`); not `not null`, because the rows already there have no value: the column is born
+without it, and a comment in front of the statement says what to run once every row has one:
+
+    -- tessere.codice is «not null» in the mapping: once every row has a value: alter table tessere alter column codice set not null
+    alter table tessere add column codice varchar(12) unique;
+
+On SQLite the comment says that the table must be made again: there is no other way.

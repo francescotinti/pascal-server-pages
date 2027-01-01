@@ -35,7 +35,7 @@ Segni: **c'è** · **in parte** · **manca** · **non serve** (è di Java, o lo 
 | | `@Immutable` | **c'è**: `ReadOnly`, `mutable="false"` |
 | 4. Bootstrap | Avvio e configurazione | **c'è**, in altra forma: `<entity>` nel file del sito o il metodo `Mapping` della classe |
 | 5. Schema Generation | `create table` dalle classi | **c'è**: `PspSchemaScript`, mai eseguito da solo |
-| | Vincoli, valori predefiniti, `unique`, indici dichiarati | **manca** (è H6d): c'è solo l'indice sulle colonne dei legami |
+| | Lunghezze, vincoli, valori predefiniti, indici dichiarati | **in parte**: `Length`, `NotNull`, `Unique`, `ForeignKey` (le chiavi esterne a richiesta; Hibernate le crea sempre), e l'indice sulle colonne dei legami. Mancano valori predefiniti, indici dichiarati, `unique` su più colonne, precisione dei numeri |
 | | Controllo dello schema all'avvio, bozza delle mancanze | **c'è**: H6b, `--schema` |
 | 6. Persistence Context | `persist`, `remove`, `find`, `refresh`, `evict`, `contains`, `clear` | **c'è**, con gli stessi nomi |
 | | Scrittura delle sole colonne cambiate | **c'è** |
@@ -174,7 +174,8 @@ In ordine di quanto chi viene da Spring e Hibernate lo cerca per primo (lettura 
    **Approvato** il 2026-12-29 (tappe TX1–TX4, `ROADMAP.md`); fatte TX1, l'attributo `[Transactional]`, TX2, sola lettura e base per nome, TX3, `requires-new`, e TX4, la bottega (i suoi DAO e un servizio): **finito**.
 2. **Chiavi non intere** (di testo, poi composte): chiude `paesi`, l'ultimo SQL scritto per forza.
    **Approvate** il 2026-12-30 le chiavi di testo (tappe K0–K4, `ROADMAP.md`); le composte no.
-3. **H6d**: lunghezze, `unique`, `not null`, chiavi esterne nella mappatura e nello schema.
+3. ~~**H6d**: lunghezze, `unique`, `not null`, chiavi esterne nella mappatura e nello schema~~: fatto (2027-01-01).
+   Restano fuori valori predefiniti, indici dichiarati, `unique` su più colonne, precisione dei numeri.
 4. **Enumerazioni e convertitori** dei valori: oggi uno stato è un testo o un numero nudo.
    **Approvato** il 2026-12-30 (tappe C0–C3, `ROADMAP.md`).
 5. **Oggetti incorporati** (un indirizzo dentro un ordine).
