@@ -62,5 +62,37 @@ indicata viene sporcata con le tabelle di prova. Varianti: in coda all'indirizzo
 `?tls=verify&ca=$HOME/.cache/psp/tls/ca.pem`. La libreria `basedb` ha i suoi test con `BASEDB_TEST_PG`,
 `BASEDB_TEST_MYSQL`, `BASEDB_TEST_MYSQL8` (`ESTRAZIONE_DB.md`).
 
+### La bottega sui tre server
+
+Con una delle tre variabili impostata, il `TestRunner` della bottega ha una prova in più
+(`examples/bottega/src/test/pascal/bottega.servertests.pas`, classe `TBottegaServersLiveTests`, un metodo per
+server: `Postgres`, `MariaDb`, `Mysql8`): lo stesso giro del sito, 125 passi, fatto prima su SQLite e poi sul
+server, e ogni risposta confrontata con quella di SQLite (tolti porta, token, identificativi e momenti). Non ci
+sono attese registrate; ogni passo dice anche l'esito atteso. Il giro: negozio, carrello e due ordini con le
+loro lettere, ingresso col secondo fattore, ordini e riepilogo, prodotti, categorie, utenti e parola
+dimenticata, API, registro, tre scritture rifiutate a metà, un riavvio sulla stessa base. La fa
+`./build.sh livetest` (o `-m bottega`); da sola, con quante variabili si vuole:
+
+    tools/livetest.sh examples/bottega/target/TestRunner 0+125 --suite TBottegaServersLiveTests
+
+`N+M` è il conto preteso: N verifiche sempre, M in più per ogni server dato (`pasbuild-plugins.properties`).
+
+- **La base**: della variabile si usano macchina, utente e parola, non la base. La prova ne crea una sua,
+  `bottega_livetest`, e la cancella alla fine; se un giro interrotto l'ha lasciata, la cancella all'inizio. Due giri
+  insieme sullo stesso server si disturbano.
+- **Il permesso**: su PostgreSQL l'utente deve poter creare basi (`alter role UTENTE createdb`); su MySQL e MariaDB
+  serve, una volta per server, da amministratore:
+
+      grant all on `bottega\_%`.* to `psp`@`%`;
+
+  (la parte dopo la chiocciola è quella di `select current_user()`: `localhost` sul MariaDB di questa macchina).
+  Se manca, la prova fallisce e scrive il comando. La CI lo dà prima delle prove dal vivo.
+- **PostgreSQL**: la base nasce da `template0` con `locale 'C.UTF-8'`, perché i testi si ordinino per byte come su
+  SQLite. Con una lingua (`it_IT.UTF-8`) cambia l'ordine degli elenchi per nome, e la prova lo dice.
+- **Il secondo fattore**: la prova legge il segreto dalla pagina `/admin/attiva` e calcola il codice con `psptotp`;
+  non serve `python3`.
+- **Le scritture rifiutate**: un vincolo `check` aggiunto dalla prova (un trigger su SQLite): su MySQL, col registro
+  binario acceso, un trigger lo crea solo un amministratore.
+
 Server, download e dati di prova stanno sotto `~/.cache/psp`. Prima di una prova la porta dev'essere libera
 (`ss -ltn`): un server vecchio rimasto acceso risponde al posto di quello nuovo, che non parte.

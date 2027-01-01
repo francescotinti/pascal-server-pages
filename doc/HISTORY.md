@@ -9,6 +9,34 @@ Le voci prima del 25 dicembre 2026 sono nella cartella `storia/`, un file per pe
 - [`storia/2026-12-09_13.md`](storia/2026-12-09_13.md) — dal 9 al 13 dicembre 2026
 - [`storia/2026-12-07_08.md`](storia/2026-12-07_08.md) — il 7 e l'8 dicembre 2026, e la nota di avvio
 
+## 2027-01-01 — La prova della bottega sui tre server
+
+Terza tappa (codice di un agente con Opus 5.6, riletto qui). `bottega.servertests.pas`, una suite a sé nel
+`TestRunner` della bottega: con `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` rifà lo stesso giro del
+sito prima su SQLite e poi su ogni server dato, e confronta ogni risposta con quella di SQLite (tolti porta,
+token, identificativi e momenti); ogni passo pretende anche un esito suo, così due risposte sbagliate allo
+stesso modo non passano. Nessuna attesa registrata nuova.
+
+- **Il giro** (125 verifiche per server): negozio e due ordini con le lettere, ingresso col secondo fattore
+  (il segreto dalla pagina `/admin/attiva`, il codice da `psptotp`: senza python), ordini, riepilogo,
+  prodotti, categorie, utenti, parola dimenticata, API, registro, tre scritture rifiutate a metà (sui server
+  con vincoli `check`: su MySQL un trigger vuole un amministratore), riavvio sulla stessa base.
+- **La base**: la prova crea `bottega_livetest` su ogni server e la cancella (anche all'inizio, se è
+  rimasta); su PostgreSQL con `template0` e `C.UTF-8`. Su MariaDB e MySQL l'utente delle prove deve avere
+  il permesso su `bottega\_%`: senza, la prova fallisce dicendo il comando. Due giri insieme sullo stesso
+  server si disturbano.
+- **I conti**: `tools/livetest.sh` accetta `N+M` (M in più per ogni server dato): la bottega è `285+125`,
+  cioè 285 senza server, 410 con uno, 660 con tre. Nella CI il passo delle prove dal vivo riceve ora le
+  variabili dei server, dopo un passo nuovo che dà il permesso sui due MySQL.
+- **Esito**: nessuna differenza vera fra i server; sito e motore non sono cambiati. Giro intero qui: 313 test,
+  prove dal vivo 210, 10, 5, 660, risposte registrate 235. La prova fallisce quando deve: con PostgreSQL
+  ordinato in `it_IT.UTF-8` quattro passi diversi (gli elenchi per nome), col permesso mancante il comando giusto.
+- **Non provato**: con due server soli (535, calcolato); un giro a cavallo della mezzanotte; fuori dalla
+  prova restano foto caricate, lavori di pulizia, compere insieme (provate a mano nella tappa 2).
+- Un incidente da sapere: l'agente ha tolto i suoi file temporanei con `rm -f ~/.cache/psp/tappa3*` senza
+  guardare prima; le cartelle `tappa2`–`tappa5` ci sono ancora, ma un file (non una cartella) con quel
+  nome, se c'era, è andato.
+
 ## 2027-01-01 — La bottega su PostgreSQL, MySQL e MariaDB
 
 Seconda tappa (codice di un agente con Opus 5.6, riletto qui). La bottega ha ora tre cartelle di

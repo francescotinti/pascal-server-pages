@@ -349,10 +349,12 @@ dopo e ciò che aspetta una risposta da fuori sono in [`NEXT_SESSION.md`](NEXT_S
   L'installazione come servizio di sistema (serve root).
 - **Servizi veri**: un relay di posta su Internet, Prometheus, un raccoglitore dei registri, Redis (provato
   Valkey), altri fornitori OpenID oltre Google.
-- **PostgreSQL e MySQL**: la bottega è provata a mano sui tre server (2027-01-01: negozio, ordini, API e area,
-  pagine uguali a SQLite), ma nessuna prova automatica la rifà; lì non sono provati l'ingresso con un fornitore
-  esterno, i codici di riserva, la revoca di un token, «Rifai le misure» delle foto, il sito sotto carico e una
-  base PostgreSQL che non ordina i testi per byte (provata solo `C.UTF-8`). Una base che cade sotto un
+- **PostgreSQL e MySQL**: la bottega ha una prova automatica sui tre server (`bottega.servertests.pas`,
+  `doc/tecnico/prove.md`: lo stesso giro di SQLite, risposta per risposta). Ne restano fuori: le foto caricate, i
+  lavori di pulizia e le compere insieme sugli ultimi pezzi (provati a mano il 2027-01-01); l'ingresso con un
+  fornitore esterno, i codici di riserva, la revoca di un token, «Rifai le misure» delle foto e il sito sotto
+  carico (mai provati lì). Su una base PostgreSQL che non ordina i testi per byte (provato `it_IT.UTF-8`) cambia
+  l'ordine degli elenchi per nome. Una base che cade sotto un
   server acceso; il server senza `libpq`, `libmariadb` o `libssl.so.3`.
 - **Più programmi insieme**: la stessa coda sotto carico, orologi discordi, più macchine.
 - **Sotto carico e nel tempo**: `--compress` con 24 thread, l'impronta di `<etag>` su pagine grandi, i

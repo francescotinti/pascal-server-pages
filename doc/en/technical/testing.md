@@ -62,5 +62,37 @@ database indicated gets dirtied with the test tables. Variants: at the end of th
 `?tls=verify&ca=$HOME/.cache/psp/tls/ca.pem`. The `basedb` library has its own tests with `BASEDB_TEST_PG`,
 `BASEDB_TEST_MYSQL`, `BASEDB_TEST_MYSQL8` ([`ESTRAZIONE_DB.md`](../../ESTRAZIONE_DB.md)).
 
+### The bottega on the three servers
+
+With one of the three variables set, the bottega's `TestRunner` has one more test
+(`examples/bottega/src/test/pascal/bottega.servertests.pas`, class `TBottegaServersLiveTests`, one method per
+server: `Postgres`, `MariaDb`, `Mysql8`): the same tour of the site, 125 steps, made first on SQLite and then on the
+server, with every response compared with SQLite's (port, tokens, identifiers and moments removed). There are no
+recorded responses; each step also states the outcome it expects. The tour: shop, cart and two orders with their
+letters, login with the second factor, orders and summary, products, categories, users and the forgotten
+password, API, log, three writes refused halfway, a restart on the same database. `./build.sh livetest` runs it
+(or `-m bottega`); alone, with as many variables as you like:
+
+    tools/livetest.sh examples/bottega/target/TestRunner 0+125 --suite TBottegaServersLiveTests
+
+`N+M` is the count demanded: N checks always, M more for each server given (`pasbuild-plugins.properties`).
+
+- **The database**: host, user and password come from the variable, the database does not. The test creates its
+  own, `bottega_livetest`, and drops it at the end; if an interrupted run left it behind, it drops it at the start.
+  Two runs at once on the same server disturb each other.
+- **The permission**: on PostgreSQL the user must be able to create databases (`alter role USER createdb`); MySQL and
+  MariaDB need, once per server, as administrator:
+
+      grant all on `bottega\_%`.* to `psp`@`%`;
+
+  (the part after the at sign is the one from `select current_user()`: `localhost` on this machine's MariaDB). When
+  it is missing, the test fails and prints the command. CI grants it before the live tests.
+- **PostgreSQL**: the database is created from `template0` with `locale 'C.UTF-8'`, so that texts sort by byte as on
+  SQLite. With a language (`it_IT.UTF-8`) the order of the lists by name changes, and the test says so.
+- **The second factor**: the test reads the secret from the `/admin/attiva` page and computes the code with
+  `psptotp`; `python3` is not needed.
+- **The refused writes**: a `check` constraint added by the test (a trigger on SQLite): on MySQL, with the binary log
+  on, only an administrator can create a trigger.
+
 Servers, downloads and test data live under `~/.cache/psp`. Before a test the port must be free
 (`ss -ltn`): an old server left running answers in place of the new one, which does not start.

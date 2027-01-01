@@ -25,7 +25,9 @@ Part of [`OBJECTS.md`](../OBJECTS.md).
 The subfolders of `src/main/pascal` do not have to be declared: `project.xml` names only the program
 (`bottega.pas`). It is compiled with `./build.sh` from the root of the repository (program:
 `examples/bottega/target/bottega`), started with `examples/bottega/avvia.sh PORTA --dev`, tested with
-`./build.sh livetest -m bottega` (`src/test/pascal/bottega.livetests.pas`). The views also use the classes declared in pages (`views/before.psp`).
+`./build.sh livetest -m bottega` (`src/test/pascal/bottega.livetests.pas`; with `PSP_TEST_PG`, `PSP_TEST_MYSQL` or
+`PSP_TEST_MYSQL8` also `bottega.servertests.pas`, the same tour on the servers and on SQLite:
+`doc/en/technical/testing.md`). The views also use the classes declared in pages (`views/before.psp`).
 
 **On another server.** The database can also be on PostgreSQL, MySQL or MariaDB: only the address in `--db`
 changes. `avvia.sh` already writes its own `--db`, the one of the SQLite file, and a second one is refused

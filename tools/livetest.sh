@@ -6,10 +6,21 @@
 # Uso: tools/livetest.sh PROGRAMMA VERIFICHE [opzioni del programma]
 #   tools/livetest.sh examples/scheletro/target/TestRunner 10
 #   tools/livetest.sh pspd/target/TestRunner 57 --suite TEmporioLiveTests     (una classe sola)
+# VERIFICHE può essere «N+M»: N sempre, e M in più per ognuno dei server delle basi di dati dati
+# nell'ambiente (PSP_TEST_PG, PSP_TEST_MYSQL, PSP_TEST_MYSQL8), come fa tools/snapshot.sh.
 set -u
 PROGRAM=${1:?manca il programma delle prove (un TestRunner)}
 CHECKS=${2:?manca il numero di verifiche attese}
 shift 2
+case "$CHECKS" in
+  *+*)
+    PER_SERVER=${CHECKS#*+}
+    CHECKS=${CHECKS%%+*}
+    for variable in PSP_TEST_PG PSP_TEST_MYSQL PSP_TEST_MYSQL8; do
+      eval "address=\${$variable:-}"
+      [ -n "$address" ] && CHECKS=$((CHECKS + PER_SERVER))
+    done;;
+esac
 [ -x "$PROGRAM" ] || { echo "manca $PROGRAM: prima ./build.sh" >&2; exit 2; }
 OUTPUT=$(cd "$(dirname "$PROGRAM")" && LIVETEST=1 "./$(basename "$PROGRAM")" "$@" 2>&1)
 STATUS=$?

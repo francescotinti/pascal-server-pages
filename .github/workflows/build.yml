@@ -71,7 +71,18 @@ jobs:
           grep -q '^OK (' test.log
       - name: I file scritti dal generatore sono quelli del repository
         run: git diff --exit-code -- 'examples/*/src/main/pascal/generated'
-      - name: Il server dal vivo, e i siti d'esempio con le loro prove
+      - name: Il permesso di creare le basi bottega_… per l'utente delle prove (MariaDB e MySQL)
+        # la prova della bottega sui server crea una base sua (bottega_livetest) e la cancella; su PostgreSQL
+        # l'utente dell'immagine è già superutente. Il client è quello dentro i due contenitori.
+        run: |
+          GRANT='grant all on `bottega\_%`.* to `psp`@`%`'
+          docker exec ${{ job.services.mariadb.id }} mariadb -uroot -pradice -e "$GRANT"
+          docker exec ${{ job.services.mysql.id }} mysql -uroot -pradice -e "$GRANT"
+      - name: Il server dal vivo, e i siti d'esempio con le loro prove (la bottega anche sui tre server)
+        env:
+          PSP_TEST_PG: postgres://psp:segreto@127.0.0.1:5432/psptest
+          PSP_TEST_MYSQL: mysql://psp:segreto@127.0.0.1:3306/psp
+          PSP_TEST_MYSQL8: mysql://psp:segreto@127.0.0.1:3307/psp
         run: ./build.sh livetest
       - name: Le risposte di sempre (tests/attese)
         env:

@@ -25,7 +25,8 @@ Fa parte di [`OGGETTI.md`](../OGGETTI.md).
 Le sottocartelle di `src/main/pascal` non vanno dichiarate: `project.xml` nomina solo il programma
 (`bottega.pas`). Si compila con `./build.sh` dalla radice del repository (programma:
 `examples/bottega/target/bottega`), si avvia con `examples/bottega/avvia.sh PORTA --dev`, si prova con
-`./build.sh livetest -m bottega` (`src/test/pascal/bottega.livetests.pas`). Le viste usano anche le classi dichiarate nelle pagine (`views/before.psp`).
+`./build.sh livetest -m bottega` (`src/test/pascal/bottega.livetests.pas`; con `PSP_TEST_PG`, `PSP_TEST_MYSQL` o
+`PSP_TEST_MYSQL8` anche `bottega.servertests.pas`, lo stesso giro sui server e su SQLite: `doc/tecnico/prove.md`). Le viste usano anche le classi dichiarate nelle pagine (`views/before.psp`).
 
 **Su un altro server.** La base può stare anche su PostgreSQL, MySQL o MariaDB: cambia solo l'indirizzo di
 `--db`. `avvia.sh` scrive già il suo `--db`, quello del file SQLite, e uno in più è rifiutato («base di dati

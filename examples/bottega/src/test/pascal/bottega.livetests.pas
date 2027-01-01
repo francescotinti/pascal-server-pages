@@ -96,10 +96,14 @@ type
     procedure TheShopTheReservedAreaAndTheApi;
   end;
 
-implementation
-
 { I registri della prova: sull'uscita solo avvisi ed errori (come con --quiet), e in un file ciò che
   scrivono gli oggetti del sito (LogInfo), con la richiesta a cui stavano rispondendo. }
+function LogSettings(const Folder: string): string;
+{ Il testo di una lettera salvata dal server: ciò che segue le intestazioni, tolto il base64. }
+function LetterText(const Letter: string): string;
+
+implementation
+
 function LogSettings(const Folder: string): string;
 begin
   Result := ''
@@ -596,7 +600,6 @@ begin
   end;
 end;
 
-{ Il testo di una lettera salvata dal server: ciò che segue le intestazioni, tolto il base64. }
 function LetterText(const Letter: string): string;
 var
   Plain: string;

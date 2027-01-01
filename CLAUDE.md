@@ -89,7 +89,7 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
   scheletro `context.xml` (il file del sito, `--context`) dichiara oggetti, DAO iniettati, indirizzi e la
   cartella `migrazioni/` (lo schema: file SQL numerati; un cambio è un file nuovo, quelli applicati non si toccano). La bottega è il sito
   completo («Model 2», area riservata, classi nelle viste, dispatcher e azioni; `avvia.sh 8091 --dev`, `src/test/pascal/bottega.livetests.pas`:
-  attese 285 verifiche); è il posto dove provare ciò che è nuovo. Lo scheletro è il punto di partenza per un sito
+  attese 285 verifiche, 125 in più per ogni server delle basi dato: `bottega.servertests.pas` rifà il giro su PostgreSQL, MariaDB e MySQL e lo confronta con SQLite; tre cartelle di migrazioni, `migrazioni`, `migrazioni-postgres`, `migrazioni-mysql`: un cambio dello schema è un file nuovo in tutte e tre); è il posto dove provare ciò che è nuovo. Lo scheletro è il punto di partenza per un sito
   nuovo (il suo README dice come usarlo fuori dal repository).
 - `tests/pagine*` pagine di prova · `tests/contesto` file del sito di prova · `tests/migrazioni` file SQL numerati di prova · `tests/attese` le risposte registrate · `tests/immagini` ·
   `tests/riferimento/tabella-modulo.txt` uscita di modulo e tabella attesa dai test.
@@ -152,9 +152,9 @@ pagine). Una fonte nuova va in `FONTI.md`, non in `HISTORY.md`.
     ./build.sh                       # strumenti, generatore, tutti i moduli e i test: attesi «OK (313 tests)»
     ./build.sh test -m psp           # solo i test del motore (due minuti); il giro intero ne dura cinque
     ./build.sh compile -m bottega    # un modulo con le sue dipendenze (goal e opzioni sono quelli di PasBuild)
-    ./build.sh livetest              # le prove dal vivo: server ed emporio (210 verifiche), scheletro (10), starter (5), bottega (285): quattro righe «ALL OK (N checks)»
+    ./build.sh livetest              # le prove dal vivo: server ed emporio (210 verifiche), scheletro (10), starter (5), bottega (285; 660 coi tre server delle basi): quattro righe «ALL OK (N checks)»
     ./build.sh livetest -m pspd      # server ed emporio; una prova sola: tools/livetest.sh pspd/target/TestRunner 16 --suite TServerLiveTests.ClassesInPages
-    ./build.sh livetest -m bottega   # la bottega da sola (tools/livetest.sh examples/bottega/target/TestRunner 285)
+    ./build.sh livetest -m bottega   # la bottega da sola (tools/livetest.sh examples/bottega/target/TestRunner 285+125: 125 in più per ogni `PSP_TEST_PG`, `PSP_TEST_MYSQL`, `PSP_TEST_MYSQL8` impostata)
     ./build.sh snapshot              # le risposte di tests/attese (server.snapshots.pas): «ALL OK (207 checks)», 235 coi server delle basi e Redis; -p record le riscrive
     pspd/target/pspd --root=www --port=8080 --dev
     examples/emporio/avvia.sh 8090 --dev ; examples/bottega/avvia.sh 8091 --dev
@@ -185,7 +185,7 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   `logkit` (`LOGKIT_SRC`, `LOGKIT_COMMIT`), per `validator` (`VALIDATOR_SRC`, `VALIDATOR_COMMIT`) e per
   `mailkit` (`MAILKIT_SRC`, `MAILKIT_COMMIT`).
 - Ogni funzione nuova esposta alle pagine ha il suo test, e una pagina in `tests/pagine`.
-- Una verifica nuova nella prova del server o in quella della bottega cambia il conto (153 e quindi 210, 285) in
+- Una verifica nuova nella prova del server o in quella della bottega cambia il conto (153 e quindi 210, 285; 125 per server in `bottega.servertests.pas`) in
   `pasbuild-plugins.properties`, `CLAUDE.md`, `doc/TECNICO.md` e `doc/en/TECHNICAL.md`.
 - Un'opzione nuova del server: nome in `KnownOptions` (`pspdmain.pas`, con la dimensione dell'array),
   `deploy/psp.ini`, `doc/TECNICO.md`; se è una bandiera senza valore anche in `FlagNames`
@@ -196,7 +196,9 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 - Una verifica di memoria della prova del server (`server.livetests.pas`) che fallisce dopo una modifica non si ritara (soglia, riscaldamento):
   si misura a lungo lo stesso programma con e senza la modifica (venti giri), e se è un livello più alto e non
   una perdita lo decide l'utente.
-- Una migrazione nuova nella bottega cambia il conto dei file in `bottega.livetests.pas` (`MigrationStatus`) e le attese
+- La prova della bottega sui server crea e cancella la base `bottega_livetest`: su MariaDB e MySQL l'utente
+  delle prove deve avere il permesso su `bottega\_%` (`doc/tecnico/prove.md`; sui server locali c'è già).
+- Una migrazione nuova nella bottega (un file in ognuna delle tre cartelle) cambia il conto dei file in `bottega.livetests.pas` (`MigrationStatus`) e le attese
   `tests/attese/bottega/base.txt` e `scambio.txt`; una voce nuova nel menu dell'area cambia le stesse attese
   per ogni ruolo. Si registrano coi tre server delle basi accesi.
 - Dopo `git push`: aspettare una quindicina di secondi, poi `gh run list --limit 1` e
