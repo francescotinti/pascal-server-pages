@@ -201,6 +201,8 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 - Una migrazione nuova nella bottega (un file in ognuna delle tre cartelle) cambia il conto dei file in `bottega.livetests.pas` (`MigrationStatus`) e le attese
   `tests/attese/bottega/base.txt` e `scambio.txt`; una voce nuova nel menu dell'area cambia le stesse attese
   per ogni ruolo. Si registrano coi tre server delle basi accesi.
+- Le librerie non hanno una CI: prima del push di una libreria il suo `build.sh` coi tre server, e la riga
+  «OK (N tests)» letta; il conto nuovo va nel suo paragrafo qui.
 - Dopo `git push`: aspettare una quindicina di secondi, poi `gh run list --limit 1` e
   `gh run view ID --json conclusion,status` finché è `completed`.
 
@@ -257,8 +259,10 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
 - Un pacchetto che manca si scompatta senza root: `dnf download X` e `rpm2cpio X.rpm | cpio -idm`.
 - Due build con strumenti diversi (`PSP_TOOLS`, un `git worktree` con un altro Blaise) mai insieme: il
   deposito locale di PasBuild è uno solo e una prende le librerie dell'altra («undefined symbol»).
-- Uno script del REPL si ferma a 10 minuti e la CI ne dura circa 15: l'attesa dopo `git push` va in due
-  script, non in uno.
+- Uno script del REPL si ferma a 10 minuti e la CI ne dura 25–30: l'attesa dopo `git push` va in più
+  script (tre o quattro), non in uno.
+- Più agenti insieme (uno per libreria): nessuno lancia `./build.sh install` né ferma i server delle basi; il
+  motore si rifà dopo, senza `…_SRC`, coi commit nuovi in `toolchain.version`.
 
 ### Blaise
 
@@ -295,6 +299,8 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   programma dopo una modifica: il comando in `target/pasbuild-status/test-compile/compiler.log`, dalla
   cartella del modulo.
 - `Packed` è una parola riservata di Blaise: una variabile con quel nome dà «Expected 'begin'». Un campo `ClassName` compila ma dà il nome della classe (è un metodo di ogni oggetto); `Char` non esiste (un carattere di stringa è un `Byte`).
+- Prove instabili note, da rilanciare e riferire (non sono la modifica): `HealthAndStatus` («--status-port … non
+  la porta del sito»: `FreePort` ha dato due volte la stessa porta) e lo scheletro sotto carico (199 su 200).
 - Un test che gira anche sui tre server: MySQL confronta i testi senza badare a maiuscole (un'attesa «non
   trova» vera su SQLite lì è falsa); le lunghezze di `Copy` e `Length` sono in byte (`«` ne vale due):
   per un inizio di messaggio `Pos(…) = 0`.
@@ -322,6 +328,10 @@ anche i tre server delle basi di dati; con `PSP_TEST_OIDC` il cliente OpenID Con
   dà la classe senza transazione. Il nome scritto nel sito: `PspSiteClassName(Oggetto)`, non `ClassName`.
 - Una proprietà `public` scrivibile di un tipo semplice è una colonna per il DAO generico (conservata, non
   mostrata): aggiunta a un'entità senza `auto="false"` va esclusa (`Skip`), o l'avvio dice la colonna che manca.
+- Un percorso col punto attraverso un legame (`p.Categoria.Nome`) è una `inner join`, nel linguaggio di query e
+  nei criteri del DAO (`WhereText`, `OrderBy`, anche solo nell'ordine): chi non ha l'oggetto legato sparisce.
+  Per tenerlo: `left join p.Categoria c` nella query, `LeftJoin('Categoria')` sull'esempio. `Fetch` da solo non
+  toglie righe; `p.Categoria.id` e `p.Categoria is null` non fanno join.
 - In una vista, un nome uguale a quello di un oggetto del sito dà «Duplicate identifier»; in una classe
   `TPspBean` un parametro `Db` si scontra con il metodo ereditato.
 - `DB.FieldName(N)` conta da 1. Una procedura inserita subito dopo un `type` spezza il blocco delle dichiarazioni
